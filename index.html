@@ -1,0 +1,2373 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>산마루축제 장기자랑 채점</title>
+  <style>
+    :root {
+      --bg: #faf8f4;
+      --bg-elevated: #ffffff;
+      --bg-muted: #f0ece3;
+      --border: #e4ddd0;
+      --text: #151c2c;
+      --text-muted: #5c6475;
+      --accent: #e08a00;
+      --accent-soft: #fff3da;
+      --accent-text: #ffffff;
+      --coral: #d94858;
+      --coral-soft: #fdebee;
+      --green: #168757;
+      --green-soft: #e6f6ee;
+      --gold: #eab308;
+      --silver: #94a3b8;
+      --bronze: #c27848;
+      --shadow: 0 4px 16px rgba(21, 28, 44, 0.06);
+      --radius: 16px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f131d;
+        --bg-elevated: #181e2c;
+        --bg-muted: #22293a;
+        --border: #2c3549;
+        --text: #f3f5fa;
+        --text-muted: #98a2b7;
+        --accent: #f5a623;
+        --accent-soft: rgba(245, 166, 35, 0.16);
+        --accent-text: #151c2c;
+        --coral: #ff6b7a;
+        --coral-soft: rgba(255, 107, 122, 0.16);
+        --green: #34d399;
+        --green-soft: rgba(52, 211, 153, 0.15);
+        --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px 16px calc(88px + env(safe-area-inset-bottom));
+    }
+
+    /* Header */
+    .stage-header {
+      background: linear-gradient(135deg, #161d2f 0%, #242f4b 100%);
+      color: #fff;
+      border-radius: 20px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stage-header::after {
+      content: "";
+      position: absolute;
+      top: -40px;
+      right: -30px;
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(245, 166, 35, 0.35) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .festival-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #fbbf24;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .festival-title {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: 24px;
+      font-weight: 400;
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    .judge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      backdrop-filter: blur(4px);
+    }
+
+    .judge-pill.active {
+      background: rgba(52, 211, 153, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+    }
+
+    .header-meta {
+      margin-top: 12px;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--bg-muted);
+      padding: 5px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 10px 8px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .nav-tab.active {
+      background: var(--bg-elevated);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Filter Pills */
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 14px;
+      scrollbar-width: none;
+    }
+    .filter-row::-webkit-scrollbar { display: none; }
+
+    .filter-chip {
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .filter-chip.active {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+
+    /* Cards & Layout */
+    .card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .grid-cards {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 720px) {
+      .grid-cards.two-col {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    /* Team Card */
+    .team-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 16px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .team-card:active {
+      transform: scale(0.99);
+    }
+
+    .team-card.scored {
+      border-left: 4px solid var(--green);
+    }
+
+    .team-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .order-badge {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg-muted);
+      color: var(--text);
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .grade-badge {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+
+    .genre-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg-muted);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .status-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-badge.done {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .status-badge.todo {
+      background: var(--coral-soft);
+      color: var(--coral);
+    }
+
+    .team-name {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .team-song {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .team-members {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .team-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s ease;
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+    .btn-dark {
+      background: var(--text);
+      color: var(--bg);
+    }
+    .btn-muted {
+      background: var(--bg-muted);
+      color: var(--text);
+    }
+    .btn-danger {
+      background: var(--coral-soft);
+      color: var(--coral);
+    }
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 5px;
+      color: var(--text-muted);
+    }
+    .input, .select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+    }
+
+    /* Judge Slot Picker */
+    .slot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .slot-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .slot-btn.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .slot-btn.occupied {
+      opacity: 0.5;
+      cursor: not-allowed;
+      background: var(--bg-muted);
+    }
+
+    /* Rank Table / Cards */
+    .rank-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px;
+      border-radius: 14px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .rank-num {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 16px;
+      font-weight: 800;
+      flex-shrink: 0;
+      background: var(--bg-muted);
+      color: var(--text);
+    }
+    .rank-num.r1 { background: rgba(234, 179, 8, 0.22); color: #b45309; }
+    .rank-num.r2 { background: rgba(148, 163, 184, 0.25); color: #475569; }
+    .rank-num.r3 { background: rgba(194, 120, 72, 0.22); color: #9a3412; }
+    @media (prefers-color-scheme: dark) {
+      .rank-num.r1 { color: #fde047; }
+      .rank-num.r2 { color: #e2e8f0; }
+      .rank-num.r3 { color: #fdba74; }
+    }
+
+    .rank-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .rank-score-box {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .rank-score {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+    }
+    .rank-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .crit-bars {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .crit-pill {
+      font-size: 11px;
+      background: var(--bg-muted);
+      padding: 2px 7px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Scoring Modal / Sheet */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 24, 0.6);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+      padding: 0;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    @media (min-width: 640px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 20px;
+      }
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--bg-elevated);
+      border-radius: 22px 22px 0 0;
+      padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+      box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+    }
+    @media (min-width: 640px) {
+      .modal-sheet {
+        border-radius: 20px;
+        padding-bottom: 22px;
+      }
+    }
+
+    .criterion-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    .criterion-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .criterion-val {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+    .score-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .score-controls input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: #151c2c;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+      z-index: 100;
+      display: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      display: block;
+    }
+
+    /* Fullscreen Scoreboard Overlay */
+    .scoreboard-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: linear-gradient(160deg, #0d121f 0%, #172036 60%, #101626 100%);
+      color: #f8fafc;
+      display: none;
+      flex-direction: column;
+      padding: 18px 20px calc(24px + env(safe-area-inset-bottom));
+      overflow-y: auto;
+    }
+    .scoreboard-overlay.open {
+      display: flex;
+    }
+    .sb-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      margin-bottom: 16px;
+    }
+    .sb-title {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: 26px;
+      margin: 0;
+      color: #fbbf24;
+    }
+    .sb-sub {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.7);
+      margin-top: 2px;
+    }
+    .sb-controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .sb-chip {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sb-chip.active {
+      background: #fbbf24;
+      color: #111827;
+      border-color: #fbbf24;
+    }
+    .sb-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      flex: 1;
+    }
+    @media (min-width: 820px) {
+      .sb-grid.multi {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+    .sb-grade-col {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .sb-grade-head {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: 20px;
+      color: #fff;
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sb-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 10px;
+    }
+    .sb-item.top1 {
+      border-color: rgba(250, 204, 21, 0.55);
+      background: rgba(250, 204, 21, 0.12);
+    }
+    .sb-item.top2 {
+      border-color: rgba(203, 213, 225, 0.45);
+      background: rgba(203, 213, 225, 0.08);
+    }
+    .sb-item.top3 {
+      border-color: rgba(251, 146, 60, 0.45);
+      background: rgba(251, 146, 60, 0.08);
+    }
+    .sb-rank {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 17px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .sb-item.top1 .sb-rank { background: #eab308; color: #111827; }
+    .sb-item.top2 .sb-rank { background: #cbd5e1; color: #111827; }
+    .sb-item.top3 .sb-rank { background: #ea580c; color: #fff; }
+    .sb-score {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 24px;
+      font-weight: 800;
+      color: #fbbf24;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .inline-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .inline-row > * {
+      min-width: 0;
+    }
+
+    .muted-note {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .empty-box {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 14px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="stage-header">
+      <div class="header-top">
+        <div>
+          <div class="festival-kicker">SCHOOL FESTIVAL SCORING</div>
+          <h1 class="festival-title" id="festivalTitle">산마루축제 장기자랑</h1>
+        </div>
+        <div class="judge-pill" id="judgePill">심사위원 미등록</div>
+      </div>
+      <div class="header-meta" id="headerMeta"></div>
+    </header>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-tab="judge" type="button">🎤 채점하기</button>
+      <button class="nav-tab" data-tab="rank" type="button">🏆 학년별 순위</button>
+      <button class="nav-tab" data-tab="admin" type="button">⚙️ 관리자</button>
+    </nav>
+
+    <main id="tabContent"></main>
+  </div>
+
+  <!-- Scoring Modal -->
+  <div class="modal-backdrop" id="scoreModal">
+    <div class="modal-sheet">
+      <div class="header-top" style="margin-bottom: 12px;">
+        <div>
+          <div class="muted-note" id="modalTeamMeta"></div>
+          <h2 style="margin: 2px 0 0; font-size: 20px;" id="modalTeamName"></h2>
+          <div class="muted-note" id="modalTeamSub"></div>
+        </div>
+        <button class="btn btn-muted btn-sm" id="closeModalBtn" type="button">닫기</button>
+      </div>
+      <div id="modalCriteriaList"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; padding: 10px 4px 14px; font-weight:800; font-size:16px;">
+        <span>총점 합계</span>
+        <span id="modalTotalScore" style="font-family:'JetBrains Mono',monospace; color:var(--accent); font-size:22px;"></span>
+      </div>
+      <button class="btn btn-primary" id="saveScoreBtn" style="width:100%; padding:13px;" type="button">채점 점수 저장</button>
+    </div>
+  </div>
+
+  <!-- Fullscreen Scoreboard Overlay -->
+  <div class="scoreboard-overlay" id="scoreboardOverlay">
+    <div class="sb-top">
+      <div>
+        <h2 class="sb-title" id="sbTitle">산마루축제 실시간 스코어보드</h2>
+        <div class="sb-sub" id="sbSub">실시간 자동 집계 중</div>
+      </div>
+      <div class="sb-controls" id="sbControls"></div>
+    </div>
+    <div class="sb-grid" id="sbGrid"></div>
+  </div>
+
+  <!-- Server Setup Modal (처음 한 번만 설정) -->
+  <div class="modal-backdrop" id="setupModal">
+    <div class="modal-sheet">
+      <div class="header-top" style="margin-bottom: 12px;">
+        <div>
+          <div class="muted-note">처음 한 번만 설정하면 됩니다</div>
+          <h2 style="margin: 2px 0 0; font-size: 20px;">🔗 서버 연결 설정</h2>
+        </div>
+      </div>
+      <div class="muted-note" style="margin-bottom: 12px; line-height: 1.6;">
+        구글 스프레드시트에 붙인 <b>Apps Script 웹 앱 주소</b>를 입력해 주세요.<br>
+        (스프레드시트 → 확장 프로그램 → Apps Script → 배포 → 새 배포 → 웹 앱, 실행 주체: 나, 액세스 권한: 모든 사용자)
+      </div>
+      <div class="field">
+        <label>웹 앱 주소 (https://script.google.com/macros/s/.../exec)</label>
+        <input class="input" id="setupApiInput" type="url" inputmode="url" autocomplete="off"
+          placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+      </div>
+      <div class="muted-note" id="setupError" style="color: var(--coral); margin-bottom: 10px; min-height: 16px;"></div>
+      <button class="btn btn-primary" id="setupSaveBtn" style="width:100%; padding:13px;" type="button">주소 저장하고 시작</button>
+      <div class="muted-note" style="margin-top: 10px; text-align:center;">
+        주소는 이 브라우저에만 저장됩니다. 심사위원에게는 ?api=주소 를 붙인 링크로 공유하면 자동 설정됩니다.<br>
+        심사위원으로 참여하시는 분은 관리자에게 받은 링크로 다시 접속해 주세요.
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="config.js"></script>
+  <script>
+    /* ---------- 사용자 식별 · 서버 주소 (Pickle 환경 대신 브라우저 저장소 사용) ---------- */
+    const LS_API_KEY = "sanmaru_api_url";
+    const LS_USER_KEY = "sanmaru_user_id";
+
+    function getOrCreateUserId() {
+      try {
+        const saved = localStorage.getItem(LS_USER_KEY);
+        if (saved && saved.length >= 8) return saved;
+      } catch (e) {}
+      let id = "";
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") id = window.crypto.randomUUID();
+      } catch (e) {}
+      if (!id) {
+        id = "u-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+      }
+      try { localStorage.setItem(LS_USER_KEY, id); } catch (e) {}
+      return id;
+    }
+
+    const USER_ID = getOrCreateUserId();
+
+    function readStoredApiUrl() {
+      try { return (localStorage.getItem(LS_API_KEY) || "").trim(); } catch (e) { return ""; }
+    }
+
+    function queryParam(name) {
+      try {
+        const q = String(window.location.search || "").replace(/^\?/, "");
+        if (!q) return "";
+        const parts = q.split("&");
+        for (let i = 0; i < parts.length; i++) {
+          const kv = parts[i].split("=");
+          if (decodeURIComponent(kv[0] || "") === name) {
+            return decodeURIComponent((kv[1] || "").replace(/\+/g, " "));
+          }
+        }
+      } catch (e) {}
+      return "";
+    }
+
+    function resolveApiUrl() {
+      try {
+        const fromQuery = queryParam("api");
+        if (fromQuery && fromQuery.trim()) {
+          const url = fromQuery.trim();
+          try { localStorage.setItem(LS_API_KEY, url); } catch (e) {}
+          return url;
+        }
+      } catch (e) {}
+      const stored = readStoredApiUrl();
+      if (stored) return stored;
+      return window.SANMARU_API_URL ? String(window.SANMARU_API_URL).trim() : "";
+    }
+
+    let API_URL = resolveApiUrl();
+
+    function setApiUrl(url) {
+      API_URL = (url || "").trim();
+      try { localStorage.setItem(LS_API_KEY, API_URL); } catch (e) {}
+      return API_URL;
+    }
+
+    const state = {
+      public: {
+        config: { festival_title: "대경중학교 산마루축제 장기자랑", judge_count: 5, score_mode: "average" },
+        max_total: 100,
+        criteria: [],
+        teams: [],
+        judges: []
+      },
+      me: { user_id: USER_ID, is_owner: false, my_judge: null, my_scores: {} },
+      activeTab: "judge",
+      gradeFilter: "all",
+      rankGrade: 1,
+      adminGradeFilter: 1,
+      adminPin: sessionStorage.getItem("admin_pin") || "",
+      adminUnlocked: false,
+      selectedSlot: null,
+      editingTeamId: null,
+      confirmDeleteTeamId: null,
+      confirmResetJudges: false,
+      confirmLeave: false,
+      needsSetup: !API_URL,
+      modalTeamId: null,
+      draftScores: {},
+      viewOnly: false,
+      scoreboardOpen: false,
+      scoreboardGrade: "all"
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function actionOf(path) {
+      return String(path).replace(/^\/+/, "").replace(/^api\//, "");
+    }
+
+    async function apiCall(path, method = "GET", body = null) {
+      if (!API_URL) {
+        throw new Error("서버 주소가 설정되지 않았습니다. 관리자 설정에서 Apps Script 웹 앱 주소를 입력해 주세요.");
+      }
+      const action = actionOf(path);
+      let res;
+      if (method === "GET") {
+        const sep = API_URL.indexOf("?") >= 0 ? "&" : "?";
+        const url = API_URL + sep
+          + "action=" + encodeURIComponent(action)
+          + "&uid=" + encodeURIComponent(USER_ID)
+          + "&_=" + Date.now();
+        res = await fetch(url, { method: "GET", redirect: "follow", cache: "no-store" });
+      } else {
+        const payload = Object.assign({ action: action, user_id: USER_ID, admin_pin: state.adminPin || "" }, body || {});
+        res = await fetch(API_URL, {
+          method: "POST",
+          // Apps Script 웹 앱은 CORS 프리플라이트(OPTIONS)를 거부하므로 text/plain 으로 JSON 문자열을 보냅니다.
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload),
+          redirect: "follow"
+        });
+      }
+      const raw = await res.text();
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (e) {
+        throw new Error("서버 응답을 해석할 수 없습니다. 웹 앱 배포 설정(실행 주체: 나, 액세스 권한: 모든 사용자)을 확인해 주세요.");
+      }
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || "요청 처리에 실패했습니다.");
+      }
+      return data;
+    }
+
+    function applyServerState(data) {
+      if (data.config) {
+        state.public = {
+          config: data.config,
+          max_total: data.max_total,
+          criteria: data.criteria || [],
+          teams: data.teams || [],
+          judges: data.judges || []
+        };
+      }
+      if (data.me) {
+        state.me = data.me;
+      }
+      render();
+    }
+
+    function showSetupModal() {
+      const modal = $("setupModal");
+      if (!modal) return;
+      const input = $("setupApiInput");
+      if (input && !input.value) input.value = API_URL || readStoredApiUrl() || "";
+      modal.classList.add("open");
+    }
+
+    function hideSetupModal() {
+      const modal = $("setupModal");
+      if (modal) modal.classList.remove("open");
+    }
+
+    async function refreshState(silent = false) {
+      if (!API_URL) {
+        state.viewOnly = true;
+        state.needsSetup = true;
+        render();
+        showSetupModal();
+        return;
+      }
+      try {
+        const data = await apiCall("api/state");
+        state.viewOnly = false;
+        state.needsSetup = false;
+        hideSetupModal();
+        applyServerState(data);
+      } catch (e) {
+        state.viewOnly = true;
+        if (!silent) showToast("보기 전용 화면입니다 (실시간 서버 연결 불가)");
+        render();
+      }
+    }
+
+    function renderHeader() {
+      const cfg = state.public.config;
+      $("festivalTitle").textContent = cfg.festival_title || "산마루축제 장기자랑";
+
+      const pill = $("judgePill");
+      if (state.me.my_judge) {
+        pill.textContent = `심사위원 ${state.me.my_judge.slot_no}번 · ${state.me.my_judge.judge_name}`;
+        pill.classList.add("active");
+      } else if (state.viewOnly) {
+        pill.textContent = "전광판 보기 모드";
+        pill.classList.remove("active");
+      } else {
+        pill.textContent = "심사위원 입장 전";
+        pill.classList.remove("active");
+      }
+
+      const activeJudges = (state.public.judges || []).filter((j) => j.occupied).length;
+      const meta = $("headerMeta");
+      meta.replaceChildren();
+      const items = [
+        `심사위원 ${activeJudges}/${cfg.judge_count}명 접속`,
+        `참가팀 ${(state.public.teams || []).length}팀`,
+        `만점 ${state.public.max_total}점 (${cfg.score_mode === "average" ? "심사위원 평균" : "심사위원 합계"})`
+      ];
+      items.forEach((txt) => {
+        const span = document.createElement("span");
+        span.textContent = txt;
+        meta.appendChild(span);
+      });
+    }
+
+    function renderJudgeTab(container) {
+      // 1. If not registered as a judge yet (and not viewOnly), show join card
+      if (!state.me.my_judge && !state.viewOnly) {
+        const joinCard = document.createElement("div");
+        joinCard.className = "card";
+
+        const title = document.createElement("div");
+        title.className = "card-title";
+        title.textContent = "🪪 심사위원 입장하기";
+        joinCard.appendChild(title);
+
+        const desc = document.createElement("div");
+        desc.className = "muted-note";
+        const jc = state.public.config.judge_count;
+        const occupiedMap = {};
+        (state.public.judges || []).forEach((j) => {
+          if (j.occupied) occupiedMap[j.slot_no] = j.judge_name;
+        });
+        const remaining = jc - Object.keys(occupiedMap).length;
+        desc.textContent = `총 ${jc}명의 심사위원만 접속해 채점할 수 있습니다. (남은 자리 ${remaining}석)`;
+        joinCard.appendChild(desc);
+
+        const slotGrid = document.createElement("div");
+        slotGrid.className = "slot-grid";
+        if (state.selectedSlot && occupiedMap[state.selectedSlot]) {
+          state.selectedSlot = null;
+        }
+        for (let i = 1; i <= jc; i++) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "slot-btn";
+          if (occupiedMap[i]) {
+            btn.classList.add("occupied");
+            btn.disabled = true;
+            btn.textContent = `🔒 ${i}번 (${occupiedMap[i]})`;
+          } else {
+            if (state.selectedSlot === i) btn.classList.add("selected");
+            btn.textContent = `${i}번 심사위원`;
+            btn.onclick = () => {
+              state.selectedSlot = i;
+              render();
+            };
+          }
+          slotGrid.appendChild(btn);
+        }
+        joinCard.appendChild(slotGrid);
+
+        const row = document.createElement("div");
+        row.className = "inline-row";
+        const nameInput = document.createElement("input");
+        nameInput.className = "input";
+        nameInput.placeholder = "심사위원 성함 (예: 김교사)";
+        nameInput.id = "judgeNameInput";
+
+        const joinBtn = document.createElement("button");
+        joinBtn.type = "button";
+        joinBtn.className = "btn btn-primary";
+        joinBtn.style.flexShrink = "0";
+        joinBtn.textContent = "입장";
+        joinBtn.onclick = async () => {
+          const name = nameInput.value.trim();
+          if (!name) {
+            showToast("성함을 입력해 주세요.");
+            return;
+          }
+          try {
+            const data = await apiCall("api/judge/join", "POST", {
+              judge_name: name,
+              slot_no: state.selectedSlot
+            });
+            applyServerState(data);
+            showToast("심사위원으로 입장했습니다!");
+          } catch (e) {
+            showToast(e.message);
+            refreshState(true);
+          }
+        };
+
+        row.appendChild(nameInput);
+        row.appendChild(joinBtn);
+        joinCard.appendChild(row);
+        container.appendChild(joinCard);
+      }
+
+      // 1-b. Already joined: show my slot and a leave button
+      if (state.me.my_judge && !state.viewOnly) {
+        const meCard = document.createElement("div");
+        meCard.className = "card";
+        const meTitle = document.createElement("div");
+        meTitle.className = "card-title";
+        meTitle.textContent = `🪪 ${state.me.my_judge.slot_no}번 심사위원 · ${state.me.my_judge.judge_name}`;
+        meCard.appendChild(meTitle);
+
+        const meDesc = document.createElement("div");
+        meDesc.className = "muted-note";
+        meDesc.textContent = "이 브라우저는 이 자리로 입장해 있습니다. 새로고침하거나 앱을 닫았다 열어도 자리가 유지됩니다.";
+        meCard.appendChild(meDesc);
+
+        const leaveRow = document.createElement("div");
+        leaveRow.className = "inline-row";
+        leaveRow.style.marginTop = "10px";
+
+        const leaveBtn = document.createElement("button");
+        leaveBtn.type = "button";
+        leaveBtn.className = "btn btn-danger btn-sm";
+        leaveBtn.textContent = state.confirmLeave ? "정말 퇴장할까요? (내 점수도 삭제)" : "퇴장하기";
+        leaveBtn.onclick = async () => {
+          if (state.viewOnly) return;
+          if (!state.confirmLeave) {
+            state.confirmLeave = true;
+            render();
+            return;
+          }
+          try {
+            const data = await apiCall("api/judge/leave", "POST", {});
+            state.confirmLeave = false;
+            applyServerState(data);
+            showToast("심사위원 자리에서 퇴장했습니다.");
+          } catch (e) {
+            state.confirmLeave = false;
+            showToast(e.message);
+            render();
+          }
+        };
+        leaveRow.appendChild(leaveBtn);
+        meCard.appendChild(leaveRow);
+        container.appendChild(meCard);
+      }
+
+      // 2. Grade filter chips
+      const filterRow = document.createElement("div");
+      filterRow.className = "filter-row";
+      [
+        { key: "all", label: "전체 학년" },
+        { key: 1, label: "1학년" },
+        { key: 2, label: "2학년" },
+        { key: 3, label: "3학년" }
+      ].forEach((f) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "filter-chip" + (state.gradeFilter === f.key ? " active" : "");
+        chip.textContent = f.label;
+        chip.onclick = () => {
+          state.gradeFilter = f.key;
+          render();
+        };
+        filterRow.appendChild(chip);
+      });
+      container.appendChild(filterRow);
+
+      // 3. Teams list
+      const teams = (state.public.teams || []).filter(
+        (t) => state.gradeFilter === "all" || t.grade === state.gradeFilter
+      );
+      if (teams.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-box";
+        empty.textContent = "등록된 참가팀이 없습니다. 관리자 탭에서 팀을 추가해 주세요.";
+        container.appendChild(empty);
+        return;
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "grid-cards two-col";
+
+      teams.forEach((team) => {
+        const card = document.createElement("div");
+        const myTeamScores = state.me.my_scores[String(team.id)];
+        const hasMyScore = myTeamScores && Object.keys(myTeamScores).length > 0;
+        const myTotal = hasMyScore
+          ? Object.values(myTeamScores).reduce((a, b) => a + Number(b), 0)
+          : null;
+
+        card.className = "team-card" + (hasMyScore ? " scored" : "");
+        card.onclick = () => openScoreModal(team);
+
+        const top = document.createElement("div");
+        top.className = "team-top";
+
+        const leftBadges = document.createElement("div");
+        leftBadges.className = "inline-row";
+        leftBadges.style.gap = "6px";
+
+        const ord = document.createElement("span");
+        ord.className = "order-badge";
+        ord.textContent = `#${team.perform_order}순서`;
+        leftBadges.appendChild(ord);
+
+        const grd = document.createElement("span");
+        grd.className = "grade-badge";
+        grd.textContent = `${team.grade}학년`;
+        leftBadges.appendChild(grd);
+
+        if (team.genre) {
+          const gen = document.createElement("span");
+          gen.className = "genre-badge";
+          gen.textContent = team.genre;
+          leftBadges.appendChild(gen);
+        }
+
+        const st = document.createElement("span");
+        st.className = "status-badge " + (hasMyScore ? "done" : "todo");
+        st.textContent = hasMyScore ? `내 채점 ${myTotal}점` : "미채점";
+
+        top.appendChild(leftBadges);
+        top.appendChild(st);
+        card.appendChild(top);
+
+        const nameEl = document.createElement("h3");
+        nameEl.className = "team-name";
+        nameEl.textContent = team.team_name;
+        card.appendChild(nameEl);
+
+        if (team.title) {
+          const songEl = document.createElement("div");
+          songEl.className = "team-song";
+          songEl.textContent = `🎵 ${team.title}`;
+          card.appendChild(songEl);
+        }
+
+        if (team.participants) {
+          const memEl = document.createElement("div");
+          memEl.className = "team-members";
+          memEl.textContent = `참가자: ${team.participants}`;
+          card.appendChild(memEl);
+        }
+
+        const footer = document.createElement("div");
+        footer.className = "team-footer";
+        const jProgress = document.createElement("span");
+        jProgress.textContent = `심사 진행 ${team.scored_judges}/${state.public.config.judge_count}명`;
+        const actionHint = document.createElement("span");
+        actionHint.textContent = hasMyScore ? "눌러서 점수 수정 ›" : "눌러서 채점하기 ›";
+        footer.appendChild(jProgress);
+        footer.appendChild(actionHint);
+        card.appendChild(footer);
+
+        grid.appendChild(card);
+      });
+
+      container.appendChild(grid);
+    }
+
+    function renderRankTab(container) {
+      const topRow = document.createElement("div");
+      topRow.style.display = "flex";
+      topRow.style.justifyContent = "space-between";
+      topRow.style.alignItems = "center";
+      topRow.style.gap = "8px";
+      topRow.style.marginBottom = "12px";
+
+      const filterRow = document.createElement("div");
+      filterRow.className = "filter-row";
+      filterRow.style.marginBottom = "0";
+      [1, 2, 3].forEach((g) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "filter-chip" + (state.rankGrade === g ? " active" : "");
+        chip.textContent = `${g}학년 순위`;
+        chip.onclick = () => {
+          state.rankGrade = g;
+          render();
+        };
+        filterRow.appendChild(chip);
+      });
+
+      const refreshBtn = document.createElement("button");
+      refreshBtn.type = "button";
+      refreshBtn.className = "btn btn-muted btn-sm";
+      refreshBtn.textContent = "새로고침";
+      refreshBtn.onclick = () => refreshState(false);
+
+      topRow.appendChild(filterRow);
+      topRow.appendChild(refreshBtn);
+      container.appendChild(topRow);
+
+      const gradeTeams = (state.public.teams || [])
+        .filter((t) => t.grade === state.rankGrade)
+        .sort((a, b) => {
+          if (a.rank && b.rank) return a.rank - b.rank || a.perform_order - b.perform_order;
+          if (a.rank) return -1;
+          if (b.rank) return 1;
+          return a.perform_order - b.perform_order;
+        });
+
+      if (gradeTeams.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "empty-box";
+        empty.textContent = `${state.rankGrade}학년 참가팀이 아직 없습니다.`;
+        container.appendChild(empty);
+        return;
+      }
+
+      const isAvg = state.public.config.score_mode === "average";
+      gradeTeams.forEach((team) => {
+        const row = document.createElement("div");
+        row.className = "rank-row";
+
+        const rNum = document.createElement("div");
+        rNum.className = "rank-num" + (team.rank && team.rank <= 3 ? ` r${team.rank}` : "");
+        rNum.textContent = team.rank ? `${team.rank}위` : "-";
+
+        const info = document.createElement("div");
+        info.className = "rank-info";
+
+        const title = document.createElement("div");
+        title.style.fontWeight = "800";
+        title.style.fontSize = "16px";
+        title.textContent = `${team.team_name}` + (team.genre ? ` · ${team.genre}` : "");
+        info.appendChild(title);
+
+        if (team.title || team.participants) {
+          const sub = document.createElement("div");
+          sub.className = "muted-note";
+          sub.textContent = [team.title, team.participants].filter(Boolean).join(" / ");
+          info.appendChild(sub);
+        }
+
+        const bars = document.createElement("div");
+        bars.className = "crit-bars";
+        (state.public.criteria || []).forEach((c) => {
+          const p = document.createElement("span");
+          p.className = "crit-pill";
+          const avgVal = (team.criteria_avgs && team.criteria_avgs[String(c.id)]) || 0;
+          p.textContent = `${c.name} ${avgVal}/${c.max_score}`;
+          bars.appendChild(p);
+        });
+        info.appendChild(bars);
+
+        const sBox = document.createElement("div");
+        sBox.className = "rank-score-box";
+        const sVal = document.createElement("div");
+        sVal.className = "rank-score";
+        sVal.textContent = team.scored_judges > 0 ? `${team.display_score}점` : "대기";
+        const sSub = document.createElement("div");
+        sSub.className = "rank-sub";
+        sSub.textContent = team.scored_judges > 0
+          ? `${isAvg ? "평균" : "합계"} · ${team.scored_judges}/${state.public.config.judge_count}명`
+          : "채점 전";
+        sBox.appendChild(sVal);
+        sBox.appendChild(sSub);
+
+        row.appendChild(rNum);
+        row.appendChild(info);
+        row.appendChild(sBox);
+        container.appendChild(row);
+      });
+    }
+
+    function renderAdminTab(container) {
+      if (state.viewOnly) {
+        const box = document.createElement("div");
+        box.className = "empty-box";
+        box.textContent = "보기 전용 화면에서는 관리자 기능을 사용할 수 없습니다. 서버 연결을 확인해 주세요.";
+        container.appendChild(box);
+
+        const fixBtn = document.createElement("button");
+        fixBtn.type = "button";
+        fixBtn.className = "btn btn-muted";
+        fixBtn.style.width = "100%";
+        fixBtn.style.marginTop = "10px";
+        fixBtn.textContent = "🔗 서버 주소 변경";
+        fixBtn.onclick = () => showSetupModal();
+        container.appendChild(fixBtn);
+        return;
+      }
+
+      if (!state.adminUnlocked) {
+        const lockCard = document.createElement("div");
+        lockCard.className = "card";
+        const t = document.createElement("div");
+        t.className = "card-title";
+        t.textContent = "🔐 관리자 모드 잠금 해제";
+        lockCard.appendChild(t);
+
+        const note = document.createElement("div");
+        note.className = "muted-note";
+        note.style.marginBottom = "10px";
+        note.textContent = "관리자 비밀번호를 입력해야 진입할 수 있습니다. (초기 비밀번호: 1234 · 로그인 후 변경 가능)";
+        lockCard.appendChild(note);
+
+        const row = document.createElement("div");
+        row.className = "inline-row";
+        const pinIn = document.createElement("input");
+        pinIn.type = "password";
+        pinIn.className = "input";
+        pinIn.placeholder = "관리자 PIN 입력";
+        const unlockBtn = document.createElement("button");
+        unlockBtn.type = "button";
+        unlockBtn.className = "btn btn-primary";
+        unlockBtn.style.flexShrink = "0";
+        unlockBtn.textContent = "확인";
+        unlockBtn.onclick = async () => {
+          state.adminPin = pinIn.value.trim();
+          try {
+            await apiCall("api/admin/verify", "POST", {});
+            sessionStorage.setItem("admin_pin", state.adminPin);
+            state.adminUnlocked = true;
+            render();
+            showToast("관리자 모드가 열렸습니다.");
+          } catch (e) {
+            state.adminPin = "";
+            showToast(e.message);
+          }
+        };
+        row.appendChild(pinIn);
+        row.appendChild(unlockBtn);
+        lockCard.appendChild(row);
+        container.appendChild(lockCard);
+        return;
+      }
+
+      // 0. Fullscreen Scoreboard Launcher
+      const sbCard = document.createElement("div");
+      sbCard.className = "card";
+      sbCard.style.display = "flex";
+      sbCard.style.justifyContent = "space-between";
+      sbCard.style.alignItems = "center";
+      sbCard.style.gap = "12px";
+      sbCard.style.flexWrap = "wrap";
+      const sbInfo = document.createElement("div");
+      const sbTitle = document.createElement("div");
+      sbTitle.style.fontWeight = "800";
+      sbTitle.style.fontSize = "16px";
+      sbTitle.textContent = "📺 전체화면 스코어보드";
+      const sbDesc = document.createElement("div");
+      sbDesc.className = "muted-note";
+      sbDesc.textContent = "무대 전광판이나 태블릿에 점수 집계와 학년별 순위를 전체화면으로 띄웁니다.";
+      sbInfo.appendChild(sbTitle);
+      sbInfo.appendChild(sbDesc);
+      const sbBtnWrap = document.createElement("div");
+      sbBtnWrap.style.display = "flex";
+      sbBtnWrap.style.gap = "8px";
+      const sbOpenBtn = document.createElement("button");
+      sbOpenBtn.type = "button";
+      sbOpenBtn.className = "btn btn-dark";
+      sbOpenBtn.textContent = "전체화면 열기";
+      sbOpenBtn.onclick = () => openScoreboard();
+      const lockBtn = document.createElement("button");
+      lockBtn.type = "button";
+      lockBtn.className = "btn btn-ghost";
+      lockBtn.textContent = "🔒 잠금";
+      lockBtn.onclick = () => {
+        state.adminPin = "";
+        state.adminUnlocked = false;
+        sessionStorage.removeItem("admin_pin");
+        render();
+        showToast("관리자 모드를 잠갔습니다.");
+      };
+      sbBtnWrap.appendChild(sbOpenBtn);
+      sbBtnWrap.appendChild(lockBtn);
+      sbCard.appendChild(sbInfo);
+      sbCard.appendChild(sbBtnWrap);
+      container.appendChild(sbCard);
+
+      // 1. Tournament Settings
+      const setCard = document.createElement("div");
+      setCard.className = "card";
+      const setTitle = document.createElement("div");
+      setTitle.className = "card-title";
+      setTitle.textContent = "🎛️ 대회 · 심사위원 설정";
+      setCard.appendChild(setTitle);
+
+      const fTitle = document.createElement("div");
+      fTitle.className = "field";
+      const lTitle = document.createElement("label");
+      lTitle.textContent = "축제/대회 이름";
+      const inTitle = document.createElement("input");
+      inTitle.className = "input";
+      inTitle.value = state.public.config.festival_title;
+      fTitle.appendChild(lTitle);
+      fTitle.appendChild(inTitle);
+      setCard.appendChild(fTitle);
+
+      const grid2 = document.createElement("div");
+      grid2.className = "grid-cards two-col";
+
+      const fJudge = document.createElement("div");
+      fJudge.className = "field";
+      const lJudge = document.createElement("label");
+      lJudge.textContent = "심사위원 수 (명)";
+      const inJudge = document.createElement("input");
+      inJudge.type = "number";
+      inJudge.min = "1";
+      inJudge.max = "30";
+      inJudge.className = "input";
+      inJudge.value = String(state.public.config.judge_count);
+      fJudge.appendChild(lJudge);
+      fJudge.appendChild(inJudge);
+
+      const fMode = document.createElement("div");
+      fMode.className = "field";
+      const lMode = document.createElement("label");
+      lMode.textContent = "순위 집계 방식";
+      const selMode = document.createElement("select");
+      selMode.className = "select";
+      [
+        { v: "average", t: "심사위원 평균 점수" },
+        { v: "sum", t: "심사위원 합계 점수" }
+      ].forEach((o) => {
+        const opt = document.createElement("option");
+        opt.value = o.v;
+        opt.textContent = o.t;
+        if (state.public.config.score_mode === o.v) opt.selected = true;
+        selMode.appendChild(opt);
+      });
+      fMode.appendChild(lMode);
+      fMode.appendChild(selMode);
+
+      grid2.appendChild(fJudge);
+      grid2.appendChild(fMode);
+      setCard.appendChild(grid2);
+
+      const fPin = document.createElement("div");
+      fPin.className = "field";
+      const lPin = document.createElement("label");
+      lPin.textContent = "관리자 PIN 변경 (비워두면 유지)";
+      const inPin = document.createElement("input");
+      inPin.type = "password";
+      inPin.className = "input";
+      inPin.placeholder = "새 PIN 입력";
+      fPin.appendChild(lPin);
+      fPin.appendChild(inPin);
+      setCard.appendChild(fPin);
+
+      const saveSetBtn = document.createElement("button");
+      saveSetBtn.type = "button";
+      saveSetBtn.className = "btn btn-primary";
+      saveSetBtn.textContent = "설정 저장";
+      saveSetBtn.onclick = async () => {
+        try {
+          const data = await apiCall("api/admin/settings", "POST", {
+            festival_title: inTitle.value.trim(),
+            judge_count: Number(inJudge.value),
+            score_mode: selMode.value,
+            new_pin: inPin.value.trim()
+          });
+          if (inPin.value.trim()) {
+            state.adminPin = inPin.value.trim();
+            sessionStorage.setItem("admin_pin", state.adminPin);
+          }
+          applyServerState(data);
+          showToast("설정을 저장했습니다.");
+        } catch (e) {
+          showToast(e.message);
+        }
+      };
+      setCard.appendChild(saveSetBtn);
+      container.appendChild(setCard);
+
+      // 2. Scoring Criteria
+      const critCard = document.createElement("div");
+      critCard.className = "card";
+      const critTitle = document.createElement("div");
+      critTitle.className = "card-title";
+      critTitle.textContent = "📝 채점 항목 및 배점";
+      critCard.appendChild(critTitle);
+
+      const critRowsWrap = document.createElement("div");
+      const draftCriteria = state.public.criteria.map((c) => ({ ...c }));
+
+      function renderCriteriaEditor() {
+        critRowsWrap.replaceChildren();
+        draftCriteria.forEach((c, idx) => {
+          const r = document.createElement("div");
+          r.className = "inline-row";
+          r.style.marginBottom = "8px";
+
+          const nIn = document.createElement("input");
+          nIn.className = "input";
+          nIn.style.flex = "2";
+          nIn.placeholder = "항목명";
+          nIn.value = c.name;
+          nIn.oninput = () => { c.name = nIn.value; };
+
+          const mIn = document.createElement("input");
+          mIn.type = "number";
+          mIn.min = "1";
+          mIn.className = "input";
+          mIn.style.flex = "1";
+          mIn.placeholder = "만점";
+          mIn.value = String(c.max_score);
+          mIn.oninput = () => { c.max_score = Number(mIn.value); };
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-danger btn-sm";
+          delBtn.textContent = "삭제";
+          delBtn.disabled = draftCriteria.length <= 1;
+          delBtn.onclick = () => {
+            draftCriteria.splice(idx, 1);
+            renderCriteriaEditor();
+          };
+
+          r.appendChild(nIn);
+          r.appendChild(mIn);
+          r.appendChild(delBtn);
+          critRowsWrap.appendChild(r);
+        });
+      }
+      renderCriteriaEditor();
+      critCard.appendChild(critRowsWrap);
+
+      const critBtns = document.createElement("div");
+      critBtns.className = "inline-row";
+      critBtns.style.marginTop = "8px";
+      const addCritBtn = document.createElement("button");
+      addCritBtn.type = "button";
+      addCritBtn.className = "btn btn-muted";
+      addCritBtn.textContent = "+ 항목 추가";
+      addCritBtn.onclick = () => {
+        draftCriteria.push({ id: null, name: "", max_score: 20 });
+        renderCriteriaEditor();
+      };
+
+      const saveCritBtn = document.createElement("button");
+      saveCritBtn.type = "button";
+      saveCritBtn.className = "btn btn-primary";
+      saveCritBtn.textContent = "채점 항목 저장";
+      saveCritBtn.onclick = async () => {
+        try {
+          const data = await apiCall("api/admin/criteria", "POST", { criteria: draftCriteria });
+          applyServerState(data);
+          showToast("채점 항목을 저장했습니다.");
+        } catch (e) {
+          showToast(e.message);
+        }
+      };
+      critBtns.appendChild(addCritBtn);
+      critBtns.appendChild(saveCritBtn);
+      critCard.appendChild(critBtns);
+      container.appendChild(critCard);
+
+      // 3. Team Management (Add/Edit + Reorder)
+      const teamCard = document.createElement("div");
+      teamCard.className = "card";
+      const teamTitle = document.createElement("div");
+      teamTitle.className = "card-title";
+      teamTitle.textContent = state.editingTeamId ? "✏️ 참가팀 수정" : "➕ 학년별 참가팀 등록";
+      teamCard.appendChild(teamTitle);
+
+      const editingTeam = (state.public.teams || []).find((t) => t.id === state.editingTeamId);
+      const defaultGrade = editingTeam ? editingTeam.grade : state.adminGradeFilter;
+      const nextOrder = (state.public.teams || []).filter((t) => t.grade === defaultGrade).length + 1;
+
+      const tGrid = document.createElement("div");
+      tGrid.className = "grid-cards two-col";
+
+      const fGrade = document.createElement("div");
+      fGrade.className = "field";
+      const lGrade = document.createElement("label");
+      lGrade.textContent = "학년";
+      const selGrade = document.createElement("select");
+      selGrade.className = "select";
+      [1, 2, 3].forEach((g) => {
+        const opt = document.createElement("option");
+        opt.value = String(g);
+        opt.textContent = `${g}학년`;
+        if (g === defaultGrade) opt.selected = true;
+        selGrade.appendChild(opt);
+      });
+      fGrade.appendChild(lGrade);
+      fGrade.appendChild(selGrade);
+
+      const fOrder = document.createElement("div");
+      fOrder.className = "field";
+      const lOrder = document.createElement("label");
+      lOrder.textContent = "출연순서";
+      const inOrder = document.createElement("input");
+      inOrder.type = "number";
+      inOrder.min = "1";
+      inOrder.className = "input";
+      inOrder.value = String(editingTeam ? editingTeam.perform_order : nextOrder);
+      fOrder.appendChild(lOrder);
+      fOrder.appendChild(inOrder);
+
+      tGrid.appendChild(fGrade);
+      tGrid.appendChild(fOrder);
+      teamCard.appendChild(tGrid);
+
+      const tGrid2 = document.createElement("div");
+      tGrid2.className = "grid-cards two-col";
+
+      const fName = document.createElement("div");
+      fName.className = "field";
+      const lName = document.createElement("label");
+      lName.textContent = "참가팀 / 반 이름";
+      const inName = document.createElement("input");
+      inName.className = "input";
+      inName.placeholder = "예: 2학년 3반";
+      inName.value = editingTeam ? editingTeam.team_name : "";
+      fName.appendChild(lName);
+      fName.appendChild(inName);
+
+      const fGenre = document.createElement("div");
+      fGenre.className = "field";
+      const lGenre = document.createElement("label");
+      lGenre.textContent = "장르";
+      const inGenre = document.createElement("input");
+      inGenre.className = "input";
+      inGenre.placeholder = "예: 댄스, 보컬, 밴드";
+      inGenre.value = editingTeam ? editingTeam.genre : "";
+      fGenre.appendChild(lGenre);
+      fGenre.appendChild(inGenre);
+
+      tGrid2.appendChild(fName);
+      tGrid2.appendChild(fGenre);
+      teamCard.appendChild(tGrid2);
+
+      const fSong = document.createElement("div");
+      fSong.className = "field";
+      const lSong = document.createElement("label");
+      lSong.textContent = "제목 (곡명/작품명)";
+      const inSong = document.createElement("input");
+      inSong.className = "input";
+      inSong.placeholder = "예: Supernova 메들리";
+      inSong.value = editingTeam ? editingTeam.title : "";
+      fSong.appendChild(lSong);
+      fSong.appendChild(inSong);
+      teamCard.appendChild(fSong);
+
+      const fMem = document.createElement("div");
+      fMem.className = "field";
+      const lMem = document.createElement("label");
+      lMem.textContent = "참가자";
+      const inMem = document.createElement("input");
+      inMem.className = "input";
+      inMem.placeholder = "예: 김민수, 이지은 외 4명";
+      inMem.value = editingTeam ? editingTeam.participants : "";
+      fMem.appendChild(lMem);
+      fMem.appendChild(inMem);
+      teamCard.appendChild(fMem);
+
+      const tActions = document.createElement("div");
+      tActions.className = "inline-row";
+      const saveTeamBtn = document.createElement("button");
+      saveTeamBtn.type = "button";
+      saveTeamBtn.className = "btn btn-primary";
+      saveTeamBtn.textContent = editingTeam ? "팀 수정 완료" : "참가팀 추가";
+      saveTeamBtn.onclick = async () => {
+        try {
+          const g = Number(selGrade.value);
+          const data = await apiCall("api/admin/team", "POST", {
+            id: editingTeam ? editingTeam.id : null,
+            grade: g,
+            perform_order: Number(inOrder.value),
+            team_name: inName.value.trim(),
+            genre: inGenre.value.trim(),
+            title: inSong.value.trim(),
+            participants: inMem.value.trim()
+          });
+          state.editingTeamId = null;
+          state.adminGradeFilter = g;
+          applyServerState(data);
+          showToast(editingTeam ? "팀 정보를 수정했습니다." : "참가팀을 추가했습니다.");
+        } catch (e) {
+          showToast(e.message);
+        }
+      };
+      tActions.appendChild(saveTeamBtn);
+
+      if (editingTeam) {
+        const cancelEditBtn = document.createElement("button");
+        cancelEditBtn.type = "button";
+        cancelEditBtn.className = "btn btn-muted";
+        cancelEditBtn.textContent = "취소";
+        cancelEditBtn.onclick = () => {
+          state.editingTeamId = null;
+          render();
+        };
+        tActions.appendChild(cancelEditBtn);
+      }
+      teamCard.appendChild(tActions);
+      container.appendChild(teamCard);
+
+      // 4. Existing Teams List & Order Control
+      const listCard = document.createElement("div");
+      listCard.className = "card";
+      const listTitle = document.createElement("div");
+      listTitle.className = "card-title";
+      listTitle.textContent = "📋 학년별 출연순서 · 팀 목록";
+      listCard.appendChild(listTitle);
+
+      const gFilter = document.createElement("div");
+      gFilter.className = "filter-row";
+      [1, 2, 3].forEach((g) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "filter-chip" + (state.adminGradeFilter === g ? " active" : "");
+        chip.textContent = `${g}학년`;
+        chip.onclick = () => {
+          state.adminGradeFilter = g;
+          render();
+        };
+        gFilter.appendChild(chip);
+      });
+      listCard.appendChild(gFilter);
+
+      const gTeams = (state.public.teams || []).filter((t) => t.grade === state.adminGradeFilter);
+      if (gTeams.length === 0) {
+        const emp = document.createElement("div");
+        emp.className = "muted-note";
+        emp.textContent = "이 학년에 등록된 팀이 없습니다.";
+        listCard.appendChild(emp);
+      } else {
+        gTeams.forEach((t, idx) => {
+          const item = document.createElement("div");
+          item.style.padding = "10px 0";
+          item.style.borderBottom = idx < gTeams.length - 1 ? "1px solid var(--border)" : "none";
+          item.style.display = "flex";
+          item.style.justifyContent = "space-between";
+          item.style.alignItems = "center";
+          item.style.gap = "8px";
+
+          const left = document.createElement("div");
+          left.style.minWidth = "0";
+          const topTxt = document.createElement("div");
+          topTxt.style.fontWeight = "700";
+          topTxt.textContent = `#${t.perform_order} ${t.team_name}` + (t.genre ? ` (${t.genre})` : "");
+          const subTxt = document.createElement("div");
+          subTxt.className = "muted-note";
+          subTxt.textContent = [t.title, t.participants].filter(Boolean).join(" · ") || "세부 정보 없음";
+          left.appendChild(topTxt);
+          left.appendChild(subTxt);
+
+          const right = document.createElement("div");
+          right.className = "inline-row";
+          right.style.flexShrink = "0";
+          right.style.gap = "4px";
+
+          const upBtn = document.createElement("button");
+          upBtn.type = "button";
+          upBtn.className = "btn btn-muted btn-sm";
+          upBtn.textContent = "▲";
+          upBtn.disabled = idx === 0;
+          upBtn.onclick = async () => {
+            try {
+              const data = await apiCall("api/admin/team/reorder", "POST", { id: t.id, direction: "up" });
+              applyServerState(data);
+            } catch (e) { showToast(e.message); }
+          };
+
+          const downBtn = document.createElement("button");
+          downBtn.type = "button";
+          downBtn.className = "btn btn-muted btn-sm";
+          downBtn.textContent = "▼";
+          downBtn.disabled = idx === gTeams.length - 1;
+          downBtn.onclick = async () => {
+            try {
+              const data = await apiCall("api/admin/team/reorder", "POST", { id: t.id, direction: "down" });
+              applyServerState(data);
+            } catch (e) { showToast(e.message); }
+          };
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn btn-muted btn-sm";
+          editBtn.textContent = "수정";
+          editBtn.onclick = () => {
+            state.editingTeamId = t.id;
+            render();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-danger btn-sm";
+          delBtn.textContent = state.confirmDeleteTeamId === t.id ? "삭제확인" : "삭제";
+          delBtn.onclick = async () => {
+            if (state.confirmDeleteTeamId !== t.id) {
+              state.confirmDeleteTeamId = t.id;
+              render();
+              return;
+            }
+            try {
+              const data = await apiCall("api/admin/team/delete", "POST", { id: t.id });
+              state.confirmDeleteTeamId = null;
+              applyServerState(data);
+              showToast("팀을 삭제했습니다.");
+            } catch (e) { showToast(e.message); }
+          };
+
+          right.appendChild(upBtn);
+          right.appendChild(downBtn);
+          right.appendChild(editBtn);
+          right.appendChild(delBtn);
+          item.appendChild(left);
+          item.appendChild(right);
+          listCard.appendChild(item);
+        });
+      }
+      container.appendChild(listCard);
+
+      // 5. Judge Status & Reset
+      const jCard = document.createElement("div");
+      jCard.className = "card";
+      const jTitle = document.createElement("div");
+      jTitle.className = "card-title";
+      jTitle.textContent = "🧑‍⚖️ 접속한 심사위원 현황";
+      jCard.appendChild(jTitle);
+
+      const judges = (state.public.judges || []).filter((j) => j.occupied);
+      if (judges.length === 0) {
+        const emp = document.createElement("div");
+        emp.className = "muted-note";
+        emp.textContent = "아직 입장한 심사위원이 없습니다.";
+        jCard.appendChild(emp);
+      } else {
+        judges.forEach((j) => {
+          const r = document.createElement("div");
+          r.style.display = "flex";
+          r.style.justifyContent = "space-between";
+          r.style.alignItems = "center";
+          r.style.padding = "6px 0";
+          const lbl = document.createElement("span");
+          lbl.textContent = `${j.slot_no}번 심사위원 · ${j.judge_name}`;
+          const rst = document.createElement("button");
+          rst.type = "button";
+          rst.className = "btn btn-danger btn-sm";
+          rst.textContent = "퇴장";
+          rst.onclick = async () => {
+            try {
+              const data = await apiCall("api/admin/judge/reset", "POST", { slot_no: j.slot_no });
+              applyServerState(data);
+              showToast(`${j.slot_no}번 심사위원(${j.judge_name})을 퇴장시켰습니다.`);
+            } catch (e) { showToast(e.message); }
+          };
+          r.appendChild(lbl);
+          r.appendChild(rst);
+          jCard.appendChild(r);
+        });
+      }
+
+      const resetAllBtn = document.createElement("button");
+      resetAllBtn.type = "button";
+      resetAllBtn.className = "btn btn-danger btn-sm";
+      resetAllBtn.style.marginTop = "10px";
+      resetAllBtn.textContent = state.confirmResetJudges ? "정말 전체 심사·점수 초기화?" : "심사위원 · 점수 전체 초기화";
+      resetAllBtn.onclick = async () => {
+        if (!state.confirmResetJudges) {
+          state.confirmResetJudges = true;
+          render();
+          return;
+        }
+        try {
+          const data = await apiCall("api/admin/judge/reset", "POST", { slot_no: "all" });
+          state.confirmResetJudges = false;
+          applyServerState(data);
+          showToast("모든 심사위원 자리와 점수를 초기화했습니다.");
+        } catch (e) { showToast(e.message); }
+      };
+      jCard.appendChild(resetAllBtn);
+      container.appendChild(jCard);
+
+      // 6. Server (Apps Script) connection
+      const srvCard = document.createElement("div");
+      srvCard.className = "card";
+      const srvTitle = document.createElement("div");
+      srvTitle.className = "card-title";
+      srvTitle.textContent = "🔗 서버 연결 (Google Apps Script)";
+      srvCard.appendChild(srvTitle);
+
+      const srvNote = document.createElement("div");
+      srvNote.className = "muted-note";
+      srvNote.style.marginBottom = "8px";
+      srvNote.textContent = "점수는 이 주소의 구글 시트에 저장됩니다. 주소를 바꾸면 이 브라우저에만 적용되고, 모든 심사위원에게 함께 적용하려면 config.js를 수정해 다시 올려 주세요.";
+      srvCard.appendChild(srvNote);
+
+      const srvRow = document.createElement("div");
+      srvRow.className = "inline-row";
+      const srvInput = document.createElement("input");
+      srvInput.className = "input";
+      srvInput.type = "url";
+      srvInput.placeholder = "https://script.google.com/macros/s/.../exec";
+      srvInput.value = API_URL || "";
+      const srvSaveBtn = document.createElement("button");
+      srvSaveBtn.type = "button";
+      srvSaveBtn.className = "btn btn-muted";
+      srvSaveBtn.style.flexShrink = "0";
+      srvSaveBtn.textContent = "저장";
+      srvSaveBtn.onclick = async () => {
+        const url = srvInput.value.trim();
+        if (!url) {
+          showToast("웹 앱 주소를 입력해 주세요.");
+          return;
+        }
+        setApiUrl(url);
+        showToast("서버 주소를 저장했습니다.");
+        await refreshState(false);
+      };
+      srvRow.appendChild(srvInput);
+      srvRow.appendChild(srvSaveBtn);
+      srvCard.appendChild(srvRow);
+      container.appendChild(srvCard);
+    }
+
+    function openScoreModal(team) {
+      if (state.viewOnly) {
+        showToast("보기 전용 화면에서는 채점할 수 없습니다.");
+        return;
+      }
+      if (!state.me.my_judge) {
+        showToast("먼저 위에서 심사위원으로 입장해 주세요!");
+        return;
+      }
+      state.modalTeamId = team.id;
+      const existing = state.me.my_scores[String(team.id)] || {};
+      state.draftScores = {};
+      (state.public.criteria || []).forEach((c) => {
+        const val = existing[String(c.id)];
+        state.draftScores[c.id] = val !== undefined ? Number(val) : Math.round(c.max_score * 0.8);
+      });
+
+      $("modalTeamMeta").textContent = `${team.grade}학년 · 출연순서 #${team.perform_order}` + (team.genre ? ` · ${team.genre}` : "");
+      $("modalTeamName").textContent = team.team_name;
+      $("modalTeamSub").textContent = [team.title, team.participants].filter(Boolean).join(" / ");
+
+      renderModalCriteria();
+      $("scoreModal").classList.add("open");
+    }
+
+    function renderModalCriteria() {
+      const wrap = $("modalCriteriaList");
+      wrap.replaceChildren();
+      let sum = 0;
+
+      (state.public.criteria || []).forEach((c) => {
+        const val = state.draftScores[c.id] ?? 0;
+        sum += val;
+
+        const box = document.createElement("div");
+        box.className = "criterion-box";
+
+        const head = document.createElement("div");
+        head.className = "criterion-head";
+        const nameEl = document.createElement("span");
+        nameEl.style.fontWeight = "700";
+        nameEl.textContent = `${c.name} (만점 ${c.max_score}점)`;
+        const valEl = document.createElement("span");
+        valEl.className = "criterion-val";
+        valEl.textContent = `${val}점`;
+        head.appendChild(nameEl);
+        head.appendChild(valEl);
+
+        const ctrls = document.createElement("div");
+        ctrls.className = "score-controls";
+
+        const minusBtn = document.createElement("button");
+        minusBtn.type = "button";
+        minusBtn.className = "btn btn-muted btn-sm";
+        minusBtn.textContent = "-1";
+        minusBtn.onclick = () => {
+          state.draftScores[c.id] = Math.max(0, (state.draftScores[c.id] ?? 0) - 1);
+          renderModalCriteria();
+        };
+
+        const range = document.createElement("input");
+        range.type = "range";
+        range.min = "0";
+        range.max = String(c.max_score);
+        range.value = String(val);
+        range.oninput = () => {
+          state.draftScores[c.id] = Number(range.value);
+          valEl.textContent = `${range.value}점`;
+          updateModalTotal();
+        };
+
+        const plusBtn = document.createElement("button");
+        plusBtn.type = "button";
+        plusBtn.className = "btn btn-muted btn-sm";
+        plusBtn.textContent = "+1";
+        plusBtn.onclick = () => {
+          state.draftScores[c.id] = Math.min(c.max_score, (state.draftScores[c.id] ?? 0) + 1);
+          renderModalCriteria();
+        };
+
+        ctrls.appendChild(minusBtn);
+        ctrls.appendChild(range);
+        ctrls.appendChild(plusBtn);
+        box.appendChild(head);
+        box.appendChild(ctrls);
+        wrap.appendChild(box);
+      });
+
+      $("modalTotalScore").textContent = `${sum} / ${state.public.max_total}점`;
+    }
+
+    function updateModalTotal() {
+      const sum = Object.values(state.draftScores).reduce((a, b) => a + Number(b), 0);
+      $("modalTotalScore").textContent = `${sum} / ${state.public.max_total}점`;
+    }
+
+    function openScoreboard() {
+      state.scoreboardOpen = true;
+      renderScoreboard();
+      $("scoreboardOverlay").classList.add("open");
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      refreshState(true);
+    }
+
+    function closeScoreboard() {
+      state.scoreboardOpen = false;
+      $("scoreboardOverlay").classList.remove("open");
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function renderScoreboard() {
+      if (!state.scoreboardOpen) return;
+      const cfg = state.public.config;
+      const isAvg = cfg.score_mode === "average";
+      $("sbTitle").textContent = `${cfg.festival_title} · 실시간 스코어보드`;
+      const activeJudges = (state.public.judges || []).filter((j) => j.occupied).length;
+      $("sbSub").textContent = `심사위원 ${activeJudges}/${cfg.judge_count}명 접속 · ${isAvg ? "평균" : "합계"} 집계 (${state.public.max_total}점 만점) · 5초마다 자동 갱신`;
+
+      const ctrls = $("sbControls");
+      ctrls.replaceChildren();
+      [
+        { key: "all", label: "전체 학년" },
+        { key: 1, label: "1학년" },
+        { key: 2, label: "2학년" },
+        { key: 3, label: "3학년" }
+      ].forEach((f) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "sb-chip" + (state.scoreboardGrade === f.key ? " active" : "");
+        b.textContent = f.label;
+        b.onclick = () => {
+          state.scoreboardGrade = f.key;
+          renderScoreboard();
+        };
+        ctrls.appendChild(b);
+      });
+
+      const refBtn = document.createElement("button");
+      refBtn.type = "button";
+      refBtn.className = "sb-chip";
+      refBtn.textContent = "새로고침";
+      refBtn.onclick = () => refreshState(false);
+      ctrls.appendChild(refBtn);
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "sb-chip";
+      closeBtn.textContent = "✕ 닫기";
+      closeBtn.onclick = () => closeScoreboard();
+      ctrls.appendChild(closeBtn);
+
+      const grades = state.scoreboardGrade === "all" ? [1, 2, 3] : [state.scoreboardGrade];
+      const grid = $("sbGrid");
+      grid.className = "sb-grid" + (grades.length > 1 ? " multi" : "");
+      grid.replaceChildren();
+
+      grades.forEach((g) => {
+        const col = document.createElement("div");
+        col.className = "sb-grade-col";
+
+        const head = document.createElement("h3");
+        head.className = "sb-grade-head";
+        const gTeams = (state.public.teams || [])
+          .filter((t) => t.grade === g)
+          .sort((a, b) => {
+            if (a.rank && b.rank) return a.rank - b.rank || a.perform_order - b.perform_order;
+            if (a.rank) return -1;
+            if (b.rank) return 1;
+            return a.perform_order - b.perform_order;
+          });
+
+        const hLeft = document.createElement("span");
+        hLeft.textContent = `${g}학년 순위`;
+        const hRight = document.createElement("span");
+        hRight.style.fontSize = "13px";
+        hRight.style.color = "rgba(255,255,255,0.65)";
+        hRight.textContent = `${gTeams.length}팀`;
+        head.appendChild(hLeft);
+        head.appendChild(hRight);
+        col.appendChild(head);
+
+        if (gTeams.length === 0) {
+          const emp = document.createElement("div");
+          emp.style.color = "rgba(255,255,255,0.5)";
+          emp.style.fontSize = "14px";
+          emp.textContent = "등록된 팀이 없습니다.";
+          col.appendChild(emp);
+        } else {
+          gTeams.forEach((t) => {
+            const row = document.createElement("div");
+            row.className = "sb-item" + (t.rank && t.rank <= 3 ? ` top${t.rank}` : "");
+
+            const rk = document.createElement("div");
+            rk.className = "sb-rank";
+            rk.textContent = t.rank ? `${t.rank}위` : "-";
+
+            const info = document.createElement("div");
+            info.style.flex = "1";
+            info.style.minWidth = "0";
+            const nm = document.createElement("div");
+            nm.style.fontWeight = "800";
+            nm.style.fontSize = "16px";
+            nm.textContent = t.team_name + (t.genre ? ` · ${t.genre}` : "");
+            const sb = document.createElement("div");
+            sb.style.fontSize = "12px";
+            sb.style.color = "rgba(255,255,255,0.7)";
+            sb.textContent = [t.title, t.participants].filter(Boolean).join(" / ") || `출연순서 #${t.perform_order}`;
+            info.appendChild(nm);
+            info.appendChild(sb);
+
+            const scBox = document.createElement("div");
+            scBox.style.textAlign = "right";
+            scBox.style.flexShrink = "0";
+            const sc = document.createElement("div");
+            sc.className = "sb-score";
+            sc.textContent = t.scored_judges > 0 ? `${t.display_score}` : "-";
+            const scSub = document.createElement("div");
+            scSub.style.fontSize = "11px";
+            scSub.style.color = "rgba(255,255,255,0.65)";
+            scSub.textContent = t.scored_judges > 0 ? `${t.scored_judges}/${cfg.judge_count}명` : "대기";
+            scBox.appendChild(sc);
+            scBox.appendChild(scSub);
+
+            row.appendChild(rk);
+            row.appendChild(info);
+            row.appendChild(scBox);
+            col.appendChild(row);
+          });
+        }
+        grid.appendChild(col);
+      });
+    }
+
+    function render() {
+      renderHeader();
+      document.querySelectorAll(".nav-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === state.activeTab);
+      });
+
+      const content = $("tabContent");
+      content.replaceChildren();
+      if (state.activeTab === "judge") renderJudgeTab(content);
+      else if (state.activeTab === "rank") renderRankTab(content);
+      else renderAdminTab(content);
+
+      if (state.scoreboardOpen) renderScoreboard();
+    }
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeTab = btn.dataset.tab;
+        render();
+        refreshState(true);
+      });
+    });
+
+    $("setupSaveBtn").addEventListener("click", async () => {
+      const input = $("setupApiInput");
+      const url = input.value.trim();
+      if (!url) {
+        $("setupError").textContent = "웹 앱 주소를 입력해 주세요.";
+        return;
+      }
+      if (!/^https:\/\/script\.google\.com\//.test(url) && !/^https:\/\//.test(url)) {
+        $("setupError").textContent = "https:// 로 시작하는 주소를 입력해 주세요.";
+        return;
+      }
+      $("setupError").textContent = "";
+      setApiUrl(url);
+      state.needsSetup = false;
+      hideSetupModal();
+      await refreshState(false);
+    });
+
+    $("setupApiInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $("setupSaveBtn").click();
+      }
+    });
+
+    $("closeModalBtn").addEventListener("click", () => {
+      $("scoreModal").classList.remove("open");
+    });
+
+    $("scoreModal").addEventListener("click", (e) => {
+      if (e.target === $("scoreModal")) $("scoreModal").classList.remove("open");
+    });
+
+    $("saveScoreBtn").addEventListener("click", async () => {
+      try {
+        const data = await apiCall("api/score", "POST", {
+          team_id: state.modalTeamId,
+          scores: state.draftScores
+        });
+        $("scoreModal").classList.remove("open");
+        applyServerState(data);
+        showToast("채점 점수가 저장되었습니다!");
+      } catch (e) {
+        showToast(e.message);
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshState(true);
+    });
+
+    setInterval(() => {
+      if (document.visibilityState === "visible" && !state.viewOnly) {
+        refreshState(true);
+      }
+    }, 5000);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.scoreboardOpen) closeScoreboard();
+    });
+
+    render();
+    refreshState(true);
+  </script>
+</body>
+</html>
