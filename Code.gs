@@ -193,7 +193,7 @@ function seedConfig_(ss) {
     { key: "festival_title", value: "대경중학교 산마루축제 장기자랑" },
     { key: "judge_count", value: "5" },
     { key: "admin_pin", value: "1234" },
-    { key: "score_mode", value: "average" }
+    { key: "score_mode", value: "sum" }
   ]);
 }
 

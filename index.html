@@ -477,10 +477,12 @@
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       color: var(--accent);
+      white-space: nowrap;
     }
     .rank-sub {
       font-size: 11px;
       color: var(--text-muted);
+      white-space: nowrap;
     }
 
     .crit-bars {
@@ -716,6 +718,7 @@
       color: #fbbf24;
       font-variant-numeric: tabular-nums;
       text-align: right;
+      white-space: nowrap;
     }
 
     .inline-row {
@@ -892,7 +895,7 @@
 
     const state = {
       public: {
-        config: { festival_title: "대경중학교 산마루축제 장기자랑", judge_count: 5, score_mode: "average" },
+        config: { festival_title: "대경중학교 산마루축제 장기자랑", judge_count: 5, score_mode: "sum" },
         max_total: 100,
         criteria: [],
         teams: [],
@@ -921,6 +924,57 @@
     };
 
     const $ = (id) => document.getElementById(id);
+
+    /* ---------- 점수 집계·순위 표시 기준 ----------
+       순위는 시트 config 의 score_mode 값과 관계없이 항상 심사위원 총점(합계)으로 매기고,
+       평균은 괄호 안에 함께 병기한다. */
+    function sumScoreOf(team) {
+      const v = Number(team && team.sum_score);
+      return isFinite(v) ? v : 0;
+    }
+
+    function avgScoreOf(team) {
+      const v = Number(team && team.avg_score);
+      return isFinite(v) ? v : 0;
+    }
+
+    function formatSumScore(team) {
+      return String(Math.round(sumScoreOf(team) * 100) / 100);
+    }
+
+    function formatAvgScore(team) {
+      return avgScoreOf(team).toFixed(1);
+    }
+
+    // 한 학년의 팀들을 총점 내림차순으로 정렬하고 동점은 공동 순위(다음 순위 건너뜀)로 계산한다.
+    // 원본 팀 객체는 건드리지 않고 rank 를 다시 채운 사본을 돌려준다.
+    function teamsWithSumRanks(teams, grade) {
+      const gradeTeams = (teams || []).filter((t) => t.grade === grade);
+      const scored = gradeTeams.filter((t) => Number(t.scored_judges) > 0);
+      scored.sort((a, b) => (sumScoreOf(b) - sumScoreOf(a))
+        || (Number(a.perform_order) - Number(b.perform_order)));
+      const rankById = {};
+      let prevScore = null;
+      let prevRank = 0;
+      scored.forEach((t, idx) => {
+        const sc = sumScoreOf(t);
+        if (prevScore !== null && sc === prevScore) {
+          rankById[t.id] = prevRank;
+        } else {
+          rankById[t.id] = idx + 1;
+          prevRank = idx + 1;
+          prevScore = sc;
+        }
+      });
+      return gradeTeams
+        .map((t) => Object.assign({}, t, { rank: rankById[t.id] || null }))
+        .sort((a, b) => {
+          if (a.rank && b.rank) return a.rank - b.rank || Number(a.perform_order) - Number(b.perform_order);
+          if (a.rank) return -1;
+          if (b.rank) return 1;
+          return Number(a.perform_order) - Number(b.perform_order);
+        });
+    }
 
     /* ---------- 입력값 보존 · 렌더 가드 (포커스·커서·작성 중인 값 보호) ---------- */
     // 서버 폴링 등으로 화면을 다시 그리더라도 입력창에 작성 중인 값이 사라지지 않도록
@@ -1154,10 +1208,13 @@
       const activeJudges = (state.public.judges || []).filter((j) => j.occupied).length;
       const meta = $("headerMeta");
       meta.replaceChildren();
+      const perJudgeMax = Number(state.public.max_total) || 0;
+      const totalMax = perJudgeMax * (Number(cfg.judge_count) || 0);
       const items = [
         `심사위원 ${activeJudges}/${cfg.judge_count}명 접속`,
         `참가팀 ${(state.public.teams || []).length}팀`,
-        `만점 ${state.public.max_total}점 (${cfg.score_mode === "average" ? "심사위원 평균" : "심사위원 합계"})`
+        `총점 만점 ${totalMax}점 (심사위원 1명 배점 ${perJudgeMax}점)`,
+        `순위는 총점 기준 · 괄호 안 평균`
       ];
       items.forEach((txt) => {
         const span = document.createElement("span");
@@ -1448,14 +1505,13 @@
       topRow.appendChild(refreshBtn);
       container.appendChild(topRow);
 
-      const gradeTeams = (state.public.teams || [])
-        .filter((t) => t.grade === state.rankGrade)
-        .sort((a, b) => {
-          if (a.rank && b.rank) return a.rank - b.rank || a.perform_order - b.perform_order;
-          if (a.rank) return -1;
-          if (b.rank) return 1;
-          return a.perform_order - b.perform_order;
-        });
+      const rankNote = document.createElement("div");
+      rankNote.className = "muted-note";
+      rankNote.style.marginBottom = "10px";
+      rankNote.textContent = "순위는 심사위원 총점 기준이며, 괄호 안은 심사위원 평균 점수입니다.";
+      container.appendChild(rankNote);
+
+      const gradeTeams = teamsWithSumRanks(state.public.teams, state.rankGrade);
 
       if (gradeTeams.length === 0) {
         const empty = document.createElement("div");
@@ -1465,7 +1521,6 @@
         return;
       }
 
-      const isAvg = state.public.config.score_mode === "average";
       gradeTeams.forEach((team) => {
         const row = document.createElement("div");
         row.className = "rank-row";
@@ -1505,14 +1560,18 @@
         sBox.className = "rank-score-box";
         const sVal = document.createElement("div");
         sVal.className = "rank-score";
-        sVal.textContent = team.scored_judges > 0 ? `${team.display_score}점` : "대기";
+        sVal.textContent = team.scored_judges > 0 ? `${formatSumScore(team)}점` : "대기";
         const sSub = document.createElement("div");
         sSub.className = "rank-sub";
-        sSub.textContent = team.scored_judges > 0
-          ? `${isAvg ? "평균" : "합계"} · ${team.scored_judges}/${state.public.config.judge_count}명`
-          : "채점 전";
+        sSub.textContent = team.scored_judges > 0 ? `(평균 ${formatAvgScore(team)}점)` : "채점 전";
         sBox.appendChild(sVal);
         sBox.appendChild(sSub);
+        if (team.scored_judges > 0) {
+          const sSub2 = document.createElement("div");
+          sSub2.className = "rank-sub";
+          sSub2.textContent = `${team.scored_judges}/${state.public.config.judge_count}명 채점`;
+          sBox.appendChild(sSub2);
+        }
 
         row.appendChild(rNum);
         row.appendChild(info);
@@ -1668,21 +1727,12 @@
       fMode.className = "field";
       const lMode = document.createElement("label");
       lMode.textContent = "순위 집계 방식";
-      const selMode = document.createElement("select");
-      selMode.className = "select";
-      [
-        { v: "average", t: "심사위원 평균 점수" },
-        { v: "sum", t: "심사위원 합계 점수" }
-      ].forEach((o) => {
-        const opt = document.createElement("option");
-        opt.value = o.v;
-        opt.textContent = o.t;
-        if (state.public.config.score_mode === o.v) opt.selected = true;
-        selMode.appendChild(opt);
-      });
-      bindDraft(selMode, "settings:score_mode", state.public.config.score_mode);
+      const modeNote = document.createElement("div");
+      modeNote.className = "muted-note";
+      modeNote.style.lineHeight = "1.5";
+      modeNote.textContent = "심사위원 총점(합계)으로 순위를 정하고, 평균은 괄호 안에 함께 표시합니다.";
       fMode.appendChild(lMode);
-      fMode.appendChild(selMode);
+      fMode.appendChild(modeNote);
 
       grid2.appendChild(fJudge);
       grid2.appendChild(fMode);
@@ -1710,7 +1760,8 @@
           const data = await apiCall("api/admin/settings", "POST", {
             festival_title: inTitle.value.trim(),
             judge_count: Number(inJudge.value),
-            score_mode: selMode.value,
+            // 순위 집계는 항상 총점 기준이므로, 설정을 저장할 때 시트의 score_mode 도 sum 으로 맞춘다.
+            score_mode: "sum",
             new_pin: inPin.value.trim()
           });
           if (inPin.value.trim()) {
@@ -2320,10 +2371,10 @@
     function renderScoreboard() {
       if (!state.scoreboardOpen) return;
       const cfg = state.public.config;
-      const isAvg = cfg.score_mode === "average";
+      const maxTotal = (Number(state.public.max_total) || 0) * (Number(cfg.judge_count) || 0);
       $("sbTitle").textContent = `${cfg.festival_title} · 실시간 스코어보드`;
       const activeJudges = (state.public.judges || []).filter((j) => j.occupied).length;
-      $("sbSub").textContent = `심사위원 ${activeJudges}/${cfg.judge_count}명 접속 · ${isAvg ? "평균" : "합계"} 집계 (${state.public.max_total}점 만점) · 5초마다 자동 갱신`;
+      $("sbSub").textContent = `심사위원 ${activeJudges}/${cfg.judge_count}명 접속 · 총점 집계, 괄호 안 평균 (총점 만점 ${maxTotal}점) · 5초마다 자동 갱신`;
 
       const ctrls = $("sbControls");
       ctrls.replaceChildren();
@@ -2369,14 +2420,7 @@
 
         const head = document.createElement("h3");
         head.className = "sb-grade-head";
-        const gTeams = (state.public.teams || [])
-          .filter((t) => t.grade === g)
-          .sort((a, b) => {
-            if (a.rank && b.rank) return a.rank - b.rank || a.perform_order - b.perform_order;
-            if (a.rank) return -1;
-            if (b.rank) return 1;
-            return a.perform_order - b.perform_order;
-          });
+        const gTeams = teamsWithSumRanks(state.public.teams, g);
 
         const hLeft = document.createElement("span");
         hLeft.textContent = `${g}학년 순위`;
@@ -2422,13 +2466,22 @@
             scBox.style.flexShrink = "0";
             const sc = document.createElement("div");
             sc.className = "sb-score";
-            sc.textContent = t.scored_judges > 0 ? `${t.display_score}` : "-";
+            sc.textContent = t.scored_judges > 0 ? `${formatSumScore(t)}점` : "-";
             const scSub = document.createElement("div");
             scSub.style.fontSize = "11px";
             scSub.style.color = "rgba(255,255,255,0.65)";
-            scSub.textContent = t.scored_judges > 0 ? `${t.scored_judges}/${cfg.judge_count}명` : "대기";
+            scSub.style.whiteSpace = "nowrap";
+            scSub.textContent = t.scored_judges > 0 ? `(평균 ${formatAvgScore(t)}점)` : "대기";
             scBox.appendChild(sc);
             scBox.appendChild(scSub);
+            if (t.scored_judges > 0) {
+              const scSub2 = document.createElement("div");
+              scSub2.style.fontSize = "11px";
+              scSub2.style.color = "rgba(255,255,255,0.55)";
+              scSub2.style.whiteSpace = "nowrap";
+              scSub2.textContent = `${t.scored_judges}/${cfg.judge_count}명 채점`;
+              scBox.appendChild(scSub2);
+            }
 
             row.appendChild(rk);
             row.appendChild(info);
