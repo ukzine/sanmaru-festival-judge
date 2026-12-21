@@ -1,25 +1,52 @@
-# 산마루축제 장기자랑 채점표 (GitHub Pages + Google Sheets)
+# 산마루축제 장기자랑 채점표 (Vercel + Upstash Redis / GitHub Pages + Google Sheets)
 
 피클 미니앱으로 만들었던 채점표를 **서버 없이** 돌아가는 웹앱으로 바꾼 것입니다.
-화면(HTML/JS)은 **GitHub Pages**가 띄우고, 점수 저장·집계는 **구글 스프레드시트 + Apps Script**가 맡습니다.
+두 가지 배포 방식을 모두 지원합니다.
+
+- **Vercel 배포 (권장 · 빠름)**: 화면(`index.html`)과 API(`api/index.js`, Vercel Serverless Function)를 Vercel이 함께 띄우고,
+  점수 저장·집계는 **Upstash Redis**(무료 플랜)에 저장합니다. 응답 시간이 0.1초대로 빨라집니다.
+- **GitHub Pages 배포**: 화면은 GitHub Pages, 점수 저장·집계는 **구글 스프레드시트 + Apps Script**(`Code.gs`)가 맡습니다.
 
 ```
+[Vercel 모드]
+심사위원 폰/PC  ──▶  Vercel (index.html)  ──▶  Vercel /api (api/index.js)  ──▶  Upstash Redis
+
+[GitHub Pages 모드]
 심사위원 폰/PC  ──▶  GitHub Pages (index.html)  ──▶  Apps Script 웹 앱  ──▶  구글 스프레드시트
-                     화면·채점 UI                      저장·집계 API          config / criteria / teams / judges / scores
 ```
+
+`index.html`은 `*.vercel.app` 주소로 열리면 자동으로 같은 주소의 `/api`(Vercel + Redis)를 쓰고,
+그 외(`github.io` 등)에서는 `config.js`·`?api=`·화면 설정에 저장된 Apps Script 주소를 그대로 씁니다.
 
 ## 들어 있는 파일
 
 | 파일 | 설명 |
 |---|---|
 | `index.html` | 앱 화면 전체 (채점·학년별 순위·관리자·전체화면 스코어보드) |
-| `config.js` | Apps Script 웹 앱 주소를 넣는 곳 |
-| `Code.gs` | 구글 스프레드시트에 붙여넣을 백엔드 코드 |
+| `api/index.js` | Vercel Serverless API (Upstash Redis REST API 사용, 외부 패키지 없음) |
+| `config.js` | GitHub Pages 모드에서 Apps Script 웹 앱 주소를 넣는 곳 |
+| `Code.gs` | 구글 스프레드시트에 붙여넣을 백엔드 코드 (GitHub Pages 모드) |
 | `README.md` | 이 안내문 |
 
 ---
 
-## 1단계. 구글 스프레드시트 + Apps Script 준비
+## Vercel + Upstash Redis로 배포하기 (권장)
+
+1. Vercel에 이 저장소(`ukzine/sanmaru-festival-judge`, `main`)를 연결한 프로젝트를 만듭니다. (예: `sanmaru-festival-judge`)
+2. Vercel 프로젝트 → **Storage → Create Database → Upstash for Redis**에서 **Free** 플랜, 가까운 리전(예: Tokyo `hnd1`)으로 DB를 만들고 프로젝트에 연결합니다.
+3. 연결하면 프로젝트 환경변수에 아래 값이 자동 주입됩니다. `api/index.js`는 두 이름을 모두 지원합니다.
+   - `KV_REST_API_URL` / `KV_REST_API_TOKEN` (Upstash Vercel 연동 기본 이름)
+   - `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`
+4. `main`에 푸시하면 Vercel이 자동 배포합니다. `https://<프로젝트>.vercel.app/` 에서 앱이 열리고, API는 `https://<프로젝트>.vercel.app/api` 입니다.
+
+- **저장 구조**: Redis Hash를 항목별 필드로 나눠 저장합니다(`sanmaru:config`, `sanmaru:criteria`, `sanmaru:teams`, `sanmaru:judges`, `sanmaru:scores`).
+  점수는 `팀:심사위원자리:항목` 필드로, 심사위원 자리는 `HSETNX`로 원자적으로 점유하므로 여러 명이 동시에 저장·입장해도 서로 덮어쓰지 않습니다.
+- **최초 실행**: DB가 비어 있으면 예시 설정·항목·팀을 자동으로 한 번만 채웁니다(`sanmaru:seeded`).
+- **GitHub Pages와의 관계**: 기존 `Code.gs`·`config.js`·`apps script` 설정은 그대로 남아 있어 GitHub Pages 주소(`https://ukzine.github.io/sanmaru-festival-judge/`)도 계속 동작합니다.
+
+---
+
+## 1단계. 구글 스프레드시트 + Apps Script 준비 (GitHub Pages 모드)
 
 1. <https://sheets.new> 에서 새 스프레드시트를 만듭니다. 이름은 예) `산마루축제 채점 데이터`.
 2. 상단 메뉴 **확장 프로그램 → Apps Script** 를 엽니다.

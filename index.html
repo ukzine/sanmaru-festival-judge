@@ -871,7 +871,21 @@
       return "";
     }
 
+    // Vercel 배포(https://*.vercel.app)에서는 같은 주소의 내장 API(/api, Vercel Serverless + Upstash Redis)를 쓴다.
+    // 그 외(GitHub Pages 등)에서는 기존처럼 config.js / localStorage / ?api= 의 Apps Script 주소를 쓴다.
+    function isVercelHost() {
+      try {
+        const host = String(window.location.hostname || "").toLowerCase();
+        return host === "vercel.app" || host.endsWith(".vercel.app");
+      } catch (e) { return false; }
+    }
+
+    function vercelApiUrl() {
+      try { return String(window.location.origin).replace(/\/+$/, "") + "/api"; } catch (e) { return "/api"; }
+    }
+
     function resolveApiUrl() {
+      if (isVercelHost()) return vercelApiUrl();
       try {
         const fromQuery = queryParam("api");
         if (fromQuery && fromQuery.trim()) {
@@ -888,6 +902,10 @@
     let API_URL = resolveApiUrl();
 
     function setApiUrl(url) {
+      if (isVercelHost()) {
+        API_URL = vercelApiUrl();
+        return API_URL;
+      }
       API_URL = (url || "").trim();
       try { localStorage.setItem(LS_API_KEY, API_URL); } catch (e) {}
       return API_URL;
@@ -1083,7 +1101,9 @@
 
     async function apiCall(path, method = "GET", body = null) {
       if (!API_URL) {
-        throw new Error("서버 주소가 설정되지 않았습니다. 관리자 설정에서 Apps Script 웹 앱 주소를 입력해 주세요.");
+        throw new Error(isVercelHost()
+          ? "서버(/api)에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."
+          : "서버 주소가 설정되지 않았습니다. 관리자 설정에서 Apps Script 웹 앱 주소를 입력해 주세요.");
       }
       const action = actionOf(path);
       let res;
@@ -1109,7 +1129,9 @@
       try {
         data = JSON.parse(raw);
       } catch (e) {
-        throw new Error("서버 응답을 해석할 수 없습니다. 웹 앱 배포 설정(실행 주체: 나, 액세스 권한: 모든 사용자)을 확인해 주세요.");
+        throw new Error(isVercelHost()
+          ? "서버 응답을 해석할 수 없습니다. 잠시 후 다시 시도해 주세요."
+          : "서버 응답을 해석할 수 없습니다. 웹 앱 배포 설정(실행 주체: 나, 액세스 권한: 모든 사용자)을 확인해 주세요.");
       }
       if (!res.ok || data.ok === false) {
         throw new Error(data.error || "요청 처리에 실패했습니다.");
@@ -1148,6 +1170,7 @@
     }
 
     function showSetupModal() {
+      if (isVercelHost()) return;
       const modal = $("setupModal");
       if (!modal) return;
       const input = $("setupApiInput");
@@ -1592,8 +1615,13 @@
         fixBtn.className = "btn btn-muted";
         fixBtn.style.width = "100%";
         fixBtn.style.marginTop = "10px";
-        fixBtn.textContent = "🔗 서버 주소 변경";
-        fixBtn.onclick = () => showSetupModal();
+        if (isVercelHost()) {
+          fixBtn.textContent = "🔄 다시 연결";
+          fixBtn.onclick = () => refreshState(false);
+        } else {
+          fixBtn.textContent = "🔗 서버 주소 변경";
+          fixBtn.onclick = () => showSetupModal();
+        }
         container.appendChild(fixBtn);
         return;
       }
@@ -2209,47 +2237,66 @@
       jCard.appendChild(resetAllBtn);
       container.appendChild(jCard);
 
-      // 6. Server (Apps Script) connection
+      // 6. Server connection
       const srvCard = document.createElement("div");
       srvCard.className = "card";
       const srvTitle = document.createElement("div");
       srvTitle.className = "card-title";
-      srvTitle.textContent = "🔗 서버 연결 (Google Apps Script)";
-      srvCard.appendChild(srvTitle);
+      if (isVercelHost()) {
+        // Vercel 배포에서는 같은 주소의 내장 API(/api + Upstash Redis)를 자동으로 사용한다.
+        srvTitle.textContent = "🔗 서버 연결 (Vercel 내장 API)";
+        srvCard.appendChild(srvTitle);
 
-      const srvNote = document.createElement("div");
-      srvNote.className = "muted-note";
-      srvNote.style.marginBottom = "8px";
-      srvNote.textContent = "점수는 이 주소의 구글 시트에 저장됩니다. 주소를 바꾸면 이 브라우저에만 적용되고, 모든 심사위원에게 함께 적용하려면 config.js를 수정해 다시 올려 주세요.";
-      srvCard.appendChild(srvNote);
+        const srvNote = document.createElement("div");
+        srvNote.className = "muted-note";
+        srvNote.style.marginBottom = "8px";
+        srvNote.textContent = "이 Vercel 배포는 같은 주소의 /api(서버리스 함수 + Upstash Redis)에 자동으로 연결됩니다. 따로 입력할 주소는 없습니다.";
+        srvCard.appendChild(srvNote);
 
-      const srvRow = document.createElement("div");
-      srvRow.className = "inline-row";
-      const srvInput = document.createElement("input");
-      srvInput.className = "input";
-      srvInput.type = "url";
-      srvInput.placeholder = "https://script.google.com/macros/s/.../exec";
-      bindDraft(srvInput, "server:url", API_URL || "");
-      const srvSaveBtn = document.createElement("button");
-      srvSaveBtn.type = "button";
-      srvSaveBtn.className = "btn btn-muted";
-      srvSaveBtn.style.flexShrink = "0";
-      srvSaveBtn.textContent = "저장";
-      srvSaveBtn.onclick = async () => {
-        const url = srvInput.value.trim();
-        if (!url) {
-          showToast("웹 앱 주소를 입력해 주세요.");
-          return;
-        }
-        setApiUrl(url);
-        clearDraftsWithPrefix("server:");
-        showToast("서버 주소를 저장했습니다.");
-        await refreshState(false);
-      };
-      srvRow.appendChild(srvInput);
-      srvRow.appendChild(srvSaveBtn);
-      srvCard.appendChild(srvRow);
-      container.appendChild(srvCard);
+        const srvUrlNote = document.createElement("div");
+        srvUrlNote.className = "muted-note";
+        srvUrlNote.style.wordBreak = "break-all";
+        srvUrlNote.textContent = "연결 주소: " + API_URL;
+        srvCard.appendChild(srvUrlNote);
+        container.appendChild(srvCard);
+      } else {
+        srvTitle.textContent = "🔗 서버 연결 (Google Apps Script)";
+        srvCard.appendChild(srvTitle);
+
+        const srvNote = document.createElement("div");
+        srvNote.className = "muted-note";
+        srvNote.style.marginBottom = "8px";
+        srvNote.textContent = "점수는 이 주소의 구글 시트에 저장됩니다. 주소를 바꾸면 이 브라우저에만 적용되고, 모든 심사위원에게 함께 적용하려면 config.js를 수정해 다시 올려 주세요.";
+        srvCard.appendChild(srvNote);
+
+        const srvRow = document.createElement("div");
+        srvRow.className = "inline-row";
+        const srvInput = document.createElement("input");
+        srvInput.className = "input";
+        srvInput.type = "url";
+        srvInput.placeholder = "https://script.google.com/macros/s/.../exec";
+        bindDraft(srvInput, "server:url", API_URL || "");
+        const srvSaveBtn = document.createElement("button");
+        srvSaveBtn.type = "button";
+        srvSaveBtn.className = "btn btn-muted";
+        srvSaveBtn.style.flexShrink = "0";
+        srvSaveBtn.textContent = "저장";
+        srvSaveBtn.onclick = async () => {
+          const url = srvInput.value.trim();
+          if (!url) {
+            showToast("웹 앱 주소를 입력해 주세요.");
+            return;
+          }
+          setApiUrl(url);
+          clearDraftsWithPrefix("server:");
+          showToast("서버 주소를 저장했습니다.");
+          await refreshState(false);
+        };
+        srvRow.appendChild(srvInput);
+        srvRow.appendChild(srvSaveBtn);
+        srvCard.appendChild(srvRow);
+        container.appendChild(srvCard);
+      }
     }
 
     function openScoreModal(team) {
