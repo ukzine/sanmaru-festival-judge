@@ -1122,7 +1122,7 @@
           slot_no: s,
           joined: !!j,
           name: j ? (j.judge_name || "") : null,
-          completed_teams: 0,
+          completed_teams: null,
           total_teams: totalTeams,
           is_complete: false,
           missing_teams: []
@@ -1822,10 +1822,11 @@
       progressTitleText.textContent = "📊 심사위원별 채점 현황";
       progressTitle.appendChild(progressTitleText);
 
+      const hasProgressData = Array.isArray(state.public.judge_progress) && state.public.judge_progress.length > 0;
       const judgeProgress = judgeProgressList();
       const progressTotal = judgeProgress.length;
       const progressDone = judgeProgress.filter((p) => !!p.is_complete).length;
-      const allComplete = progressTotal > 0 && progressDone === progressTotal;
+      const allComplete = hasProgressData && progressTotal > 0 && progressDone === progressTotal;
       if (allComplete) {
         const allBadge = document.createElement("span");
         allBadge.className = "status-badge done jp-all-badge";
@@ -1838,8 +1839,18 @@
       const progressSummary = document.createElement("div");
       progressSummary.className = "jp-summary" + (allComplete ? " done" : "");
       progressSummary.id = "jpSummary";
-      progressSummary.textContent = `전체 현황: ${progressDone} / ${progressTotal}명 채점 완료`;
+      progressSummary.textContent = hasProgressData
+        ? `전체 현황: ${progressDone} / ${progressTotal}명 채점 완료`
+        : `전체 현황: — / ${progressTotal}명 채점 완료`;
       progressCard.appendChild(progressSummary);
+
+      if (!hasProgressData) {
+        const oldServerNote = document.createElement("div");
+        oldServerNote.className = "muted-note";
+        oldServerNote.style.marginBottom = "8px";
+        oldServerNote.textContent = "이 서버는 채점 현황을 아직 제공하지 않습니다. 서버(Code.gs)를 최신 버전으로 배포하면 완료 여부가 표시됩니다.";
+        progressCard.appendChild(oldServerNote);
+      }
 
       const progressTeamCount = judgeProgress.length > 0
         ? (Number(judgeProgress[0].total_teams) || 0)
@@ -1869,7 +1880,7 @@
         nameEl.textContent = joined ? `${p.slot_no}번 · ${p.name || "이름 없음"}` : `${p.slot_no}번 · 미입장`;
         head.appendChild(nameEl);
 
-        if (joined) {
+        if (joined && hasProgressData) {
           const countWrap = document.createElement("span");
           countWrap.className = "jp-count";
           const countEl = document.createElement("span");
@@ -1886,7 +1897,7 @@
         }
         row.appendChild(head);
 
-        if (joined && !isComplete) {
+        if (hasProgressData && joined && !isComplete) {
           const missing = (p.missing_teams || []).map((m) => m.class_name || m.team_name || `팀 ${m.id}`);
           if (missing.length > 0) {
             const missingEl = document.createElement("div");
