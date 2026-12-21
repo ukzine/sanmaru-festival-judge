@@ -14,4 +14,4 @@
  * 참고: URL 끝에 ?api=<웹 앱 주소> 를 붙여 링크를 공유하면, 링크를 연 브라우저에
  *      주소가 자동으로 저장됩니다. (예: https://내아이디.github.io/저장소/?api=https://script.google.com/macros/s/.../exec)
  */
-window.SANMARU_API_URL = "";
+window.SANMARU_API_URL = "https://script.google.com/macros/s/AKfycbwOjK-faJEe6ttkf6BXkKQog27d80HLMAbHPz27w03npb2tcrzLLikwqvSRATHBGXqH1g/exec";
