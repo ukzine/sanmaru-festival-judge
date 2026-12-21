@@ -766,6 +766,80 @@
       color: var(--text-muted);
     }
 
+    /* Judge Progress (Admin) */
+    .jp-card .card-title {
+      flex-wrap: wrap;
+    }
+    .jp-summary {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 10px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .jp-summary.done {
+      color: var(--green);
+    }
+    .jp-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .jp-row {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 10px 12px;
+      min-width: 0;
+    }
+    .jp-row.done {
+      border-color: var(--green);
+      background: var(--green-soft);
+    }
+    .jp-row.done .status-badge.done {
+      background: var(--bg-elevated);
+      border: 1px solid var(--green);
+    }
+    .jp-row.unjoined {
+      opacity: 0.72;
+    }
+    .jp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      flex-wrap: wrap;
+    }
+    .jp-name {
+      font-size: 14px;
+      font-weight: 800;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .jp-count {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .jp-missing {
+      margin-top: 6px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--coral);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .jp-all-badge {
+      flex-shrink: 0;
+    }
+
     .empty-box {
       text-align: center;
       padding: 32px 16px;
@@ -948,7 +1022,9 @@
         max_total: 100,
         criteria: [],
         teams: [],
-        judges: []
+        judges: [],
+        judge_progress: [],
+        all_judges_complete: false
       },
       me: { user_id: USER_ID, is_owner: false, my_judge: null, my_scores: {} },
       activeTab: "judge",
@@ -1023,6 +1099,36 @@
           if (b.rank) return 1;
           return Number(a.perform_order) - Number(b.perform_order);
         });
+    }
+
+    // 서버가 내려준 심사위원별 채점 현황(judge_progress)을 슬롯 순으로 돌려준다.
+    // 서버 응답에 아직 없을 때(구버전 응답 등)에는 입장 여부만이라도 슬롯 1..N 으로 구성한다.
+    function judgeProgressList() {
+      const serverList = state.public.judge_progress;
+      if (Array.isArray(serverList) && serverList.length > 0) {
+        return serverList.slice().sort((a, b) => Number(a.slot_no) - Number(b.slot_no));
+      }
+      const cfg = state.public.config || {};
+      const judgeCount = Math.max(0, Number(cfg.judge_count) || 0);
+      const totalTeams = (state.public.teams || []).length;
+      const bySlot = {};
+      (state.public.judges || []).forEach((j) => {
+        if (j && j.occupied) bySlot[Number(j.slot_no)] = j;
+      });
+      const out = [];
+      for (let s = 1; s <= judgeCount; s++) {
+        const j = bySlot[s] || null;
+        out.push({
+          slot_no: s,
+          joined: !!j,
+          name: j ? (j.judge_name || "") : null,
+          completed_teams: 0,
+          total_teams: totalTeams,
+          is_complete: false,
+          missing_teams: []
+        });
+      }
+      return out;
     }
 
     /* ---------- 입력값 보존 · 렌더 가드 (포커스·커서·작성 중인 값 보호) ---------- */
@@ -1183,7 +1289,9 @@
           max_total: data.max_total,
           criteria: nextCriteria,
           teams: data.teams || [],
-          judges: data.judges || []
+          judges: data.judges || [],
+          judge_progress: Array.isArray(data.judge_progress) ? data.judge_progress : [],
+          all_judges_complete: !!data.all_judges_complete
         };
         // 관리자가 항목을 편집 중이 아닐 때만 서버의 최신 항목으로 편집 초안을 맞춘다.
         if (!state.criteriaDirty && stableStringify(nextCriteria) !== prevCriteriaSig) {
@@ -1704,7 +1812,95 @@
         return;
       }
 
-      // 0. Fullscreen Scoreboard Launcher
+      // 0. Judge Progress Overview (심사위원별 채점 현황)
+      const progressCard = document.createElement("div");
+      progressCard.className = "card jp-card";
+      progressCard.id = "judgeProgressCard";
+      const progressTitle = document.createElement("div");
+      progressTitle.className = "card-title";
+      const progressTitleText = document.createElement("span");
+      progressTitleText.textContent = "📊 심사위원별 채점 현황";
+      progressTitle.appendChild(progressTitleText);
+
+      const judgeProgress = judgeProgressList();
+      const progressTotal = judgeProgress.length;
+      const progressDone = judgeProgress.filter((p) => !!p.is_complete).length;
+      const allComplete = progressTotal > 0 && progressDone === progressTotal;
+      if (allComplete) {
+        const allBadge = document.createElement("span");
+        allBadge.className = "status-badge done jp-all-badge";
+        allBadge.id = "jpAllBadge";
+        allBadge.textContent = "전원 채점 완료";
+        progressTitle.appendChild(allBadge);
+      }
+      progressCard.appendChild(progressTitle);
+
+      const progressSummary = document.createElement("div");
+      progressSummary.className = "jp-summary" + (allComplete ? " done" : "");
+      progressSummary.id = "jpSummary";
+      progressSummary.textContent = `전체 현황: ${progressDone} / ${progressTotal}명 채점 완료`;
+      progressCard.appendChild(progressSummary);
+
+      const progressTeamCount = judgeProgress.length > 0
+        ? (Number(judgeProgress[0].total_teams) || 0)
+        : (state.public.teams || []).length;
+      if (progressTeamCount === 0) {
+        const noTeamNote = document.createElement("div");
+        noTeamNote.className = "muted-note";
+        noTeamNote.style.marginBottom = "8px";
+        noTeamNote.textContent = "아직 등록된 참가팀이 없습니다.";
+        progressCard.appendChild(noTeamNote);
+      }
+
+      const progressList = document.createElement("div");
+      progressList.className = "jp-list";
+      judgeProgress.forEach((p) => {
+        const row = document.createElement("div");
+        const joined = !!p.joined;
+        const isComplete = !!p.is_complete;
+        row.className = "jp-row " + (!joined ? "unjoined" : (isComplete ? "done" : "pending"));
+        row.dataset.slot = String(p.slot_no);
+
+        const head = document.createElement("div");
+        head.className = "jp-head";
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "jp-name";
+        nameEl.textContent = joined ? `${p.slot_no}번 · ${p.name || "이름 없음"}` : `${p.slot_no}번 · 미입장`;
+        head.appendChild(nameEl);
+
+        if (joined) {
+          const countWrap = document.createElement("span");
+          countWrap.className = "jp-count";
+          const countEl = document.createElement("span");
+          countEl.className = "jp-count-text";
+          const completedTeams = Number(p.completed_teams) || 0;
+          const totalTeams = Number(p.total_teams) || 0;
+          countEl.textContent = `${completedTeams} / ${totalTeams}팀 완료`;
+          const badge = document.createElement("span");
+          badge.className = "status-badge " + (isComplete ? "done" : "todo");
+          badge.textContent = isComplete ? "완료" : (totalTeams > 0 ? "미완료" : "대기");
+          countWrap.appendChild(countEl);
+          countWrap.appendChild(badge);
+          head.appendChild(countWrap);
+        }
+        row.appendChild(head);
+
+        if (joined && !isComplete) {
+          const missing = (p.missing_teams || []).map((m) => m.class_name || m.team_name || `팀 ${m.id}`);
+          if (missing.length > 0) {
+            const missingEl = document.createElement("div");
+            missingEl.className = "jp-missing";
+            missingEl.textContent = "미완료: " + missing.join(", ");
+            row.appendChild(missingEl);
+          }
+        }
+        progressList.appendChild(row);
+      });
+      progressCard.appendChild(progressList);
+      container.appendChild(progressCard);
+
+      // 0-1. Fullscreen Scoreboard Launcher
       const sbCard = document.createElement("div");
       sbCard.className = "card";
       sbCard.style.display = "flex";

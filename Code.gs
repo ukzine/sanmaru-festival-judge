@@ -500,6 +500,65 @@ function buildPublicState_(ss) {
     }
   }
 
+  // 심사위원별 채점 진행 현황 — 점수 숫자는 노출하지 않고 완료 여부·진행 수·미완료 팀만 내려준다.
+  var judgeBySlot = {};
+  for (var jp = 0; jp < judges.length; jp++) {
+    if (judges[jp].occupied) judgeBySlot[judges[jp].slot_no] = judges[jp];
+  }
+  var totalTeams = teams.length;
+  var hasCriteria = criteria.length > 0;
+  var judgeProgress = [];
+  var allJudgesComplete = judgeCount > 0 && totalTeams > 0 && hasCriteria;
+
+  function teamSummary_(team) {
+    return {
+      id: team.id,
+      grade: team.grade,
+      order_no: team.perform_order,
+      class_name: team.team_name,
+      title: team.title
+    };
+  }
+
+  for (var slotNo = 1; slotNo <= judgeCount; slotNo++) {
+    var judge = judgeBySlot[slotNo] || null;
+    var joined = !!judge;
+    var completedTeams = 0;
+    var missingTeams = [];
+
+    for (var t = 0; t < teams.length; t++) {
+      var team = teams[t];
+      var done = false;
+      if (joined && hasCriteria) {
+        var jScores = teamJudgeScores[team.id] && teamJudgeScores[team.id][slotNo];
+        if (jScores) {
+          done = true;
+          for (var c = 0; c < criteria.length; c++) {
+            if (jScores[criteria[c].id] === undefined) {
+              done = false;
+              break;
+            }
+          }
+        }
+      }
+      if (done) completedTeams++;
+      else missingTeams.push(teamSummary_(team));
+    }
+
+    var isComplete = joined && totalTeams > 0 && hasCriteria && completedTeams === totalTeams;
+    if (!isComplete) allJudgesComplete = false;
+
+    judgeProgress.push({
+      slot_no: slotNo,
+      joined: joined,
+      name: joined ? (judge.judge_name || "") : null,
+      completed_teams: completedTeams,
+      total_teams: totalTeams,
+      is_complete: isComplete,
+      missing_teams: missingTeams
+    });
+  }
+
   return {
     ok: true,
     config: {
@@ -510,7 +569,9 @@ function buildPublicState_(ss) {
     max_total: maxTotal,
     criteria: criteria,
     teams: teams,
-    judges: judges
+    judges: judges,
+    judge_progress: judgeProgress,
+    all_judges_complete: allJudgesComplete
   };
 }
 
