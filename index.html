@@ -915,10 +915,105 @@
       draftScores: {},
       viewOnly: false,
       scoreboardOpen: false,
-      scoreboardGrade: "all"
+      scoreboardGrade: "all",
+      criteriaDraft: null,
+      criteriaDirty: false
     };
 
     const $ = (id) => document.getElementById(id);
+
+    /* ---------- 입력값 보존 · 렌더 가드 (포커스·커서·작성 중인 값 보호) ---------- */
+    // 서버 폴링 등으로 화면을 다시 그리더라도 입력창에 작성 중인 값이 사라지지 않도록
+    // 모든 입력창을 공용 초안 저장소에 연결한다. 키는 입력창마다 고정된 문자열이다.
+    const fieldDrafts = {};
+    let critKeySeq = 0;
+
+    function draftGet(key, fallback) {
+      return Object.prototype.hasOwnProperty.call(fieldDrafts, key) ? fieldDrafts[key] : fallback;
+    }
+
+    function draftSet(key, value) {
+      fieldDrafts[key] = value;
+    }
+
+    function clearDraftsWithPrefix(prefix) {
+      Object.keys(fieldDrafts).forEach((k) => {
+        if (k.indexOf(prefix) === 0) delete fieldDrafts[k];
+      });
+    }
+
+    // el.value 를 초안(없으면 기본값)으로 채우고, 입력할 때마다 초안에 저장한다.
+    function bindDraft(el, key, fallbackValue) {
+      const fallback = fallbackValue === undefined || fallbackValue === null ? "" : String(fallbackValue);
+      el.value = draftGet(key, fallback);
+      el.dataset.draftKey = key;
+      const save = () => draftSet(key, el.value);
+      el.addEventListener("input", save);
+      el.addEventListener("change", save);
+      return el;
+    }
+
+    function stableStringify(value) {
+      if (value === null || typeof value !== "object") return JSON.stringify(value);
+      if (Array.isArray(value)) return "[" + value.map(stableStringify).join(",") + "]";
+      const keys = Object.keys(value).sort();
+      return "{" + keys.map((k) => JSON.stringify(k) + ":" + stableStringify(value[k])).join(",") + "}";
+    }
+
+    // 텍스트를 입력할 수 있는 요소인지 판별 (버튼·체크박스·슬라이더 같은 입력 외 컨트롤은 제외)
+    const NON_TEXT_INPUT_TYPES = ["button", "submit", "reset", "checkbox", "radio", "range", "hidden", "file", "image", "color"];
+
+    function isTextEntry(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.isContentEditable) return true;
+      const tag = el.tagName;
+      if (tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (tag === "INPUT") {
+        const type = String(el.type || "text").toLowerCase();
+        return NON_TEXT_INPUT_TYPES.indexOf(type) < 0;
+      }
+      return false;
+    }
+
+    // 지금 사용자가 본문(#tabContent) 안의 입력창에 포커스를 두고 편집 중인가
+    function editingInContent() {
+      const el = document.activeElement;
+      return !!(el && isTextEntry(el) && el.closest && el.closest("#tabContent"));
+    }
+
+    // 렌더 전에 포커스된 입력창(초안 키)과 커서 위치를 기억해 두고, 렌더 후 되돌린다.
+    function captureFocus() {
+      const el = document.activeElement;
+      if (!el || !isTextEntry(el) || !el.closest || !el.closest("#tabContent")) return null;
+      const key = el.dataset ? el.dataset.draftKey : "";
+      if (!key) return null;
+      let selStart = null;
+      let selEnd = null;
+      try {
+        selStart = el.selectionStart;
+        selEnd = el.selectionEnd;
+      } catch (e) {}
+      return { key: key, selStart: selStart, selEnd: selEnd };
+    }
+
+    function restoreFocus(info) {
+      if (!info) return;
+      const root = $("tabContent");
+      if (!root) return;
+      const nodes = root.querySelectorAll("[data-draft-key]");
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].dataset.draftKey === info.key) {
+          const el = nodes[i];
+          try {
+            el.focus({ preventScroll: true });
+            if (info.selStart !== null && typeof el.setSelectionRange === "function") {
+              el.setSelectionRange(info.selStart, info.selEnd);
+            }
+          } catch (e) {}
+          return;
+        }
+      }
+    }
 
     function showToast(msg) {
       const el = $("toast");
@@ -968,20 +1063,34 @@
       return data;
     }
 
-    function applyServerState(data) {
+    let lastServerSnapshot = null;
+    let refreshInFlight = false;
+
+    function applyServerState(data, opts) {
+      const force = !!(opts && opts.force);
       if (data.config) {
+        const prevCriteriaSig = stableStringify(state.public.criteria || []);
+        const nextCriteria = data.criteria || [];
         state.public = {
           config: data.config,
           max_total: data.max_total,
-          criteria: data.criteria || [],
+          criteria: nextCriteria,
           teams: data.teams || [],
           judges: data.judges || []
         };
+        // 관리자가 항목을 편집 중이 아닐 때만 서버의 최신 항목으로 편집 초안을 맞춘다.
+        if (!state.criteriaDirty && stableStringify(nextCriteria) !== prevCriteriaSig) {
+          state.criteriaDraft = null;
+        }
       }
       if (data.me) {
         state.me = data.me;
       }
-      render();
+      const snapshot = stableStringify({ p: state.public, m: state.me });
+      // 실제 서버 데이터가 바뀌지 않았으면 DOM을 다시 그리지 않는다(폴링으로 인한 포커스 이탈 방지).
+      if (!force && snapshot === lastServerSnapshot) return;
+      lastServerSnapshot = snapshot;
+      render({ force: force });
     }
 
     function showSetupModal() {
@@ -999,22 +1108,30 @@
 
     async function refreshState(silent = false) {
       if (!API_URL) {
+        const changed = !state.viewOnly || !state.needsSetup;
         state.viewOnly = true;
         state.needsSetup = true;
-        render();
+        lastServerSnapshot = null;
+        if (changed) render();
         showSetupModal();
         return;
       }
+      if (refreshInFlight) return;
+      refreshInFlight = true;
       try {
         const data = await apiCall("api/state");
         state.viewOnly = false;
         state.needsSetup = false;
         hideSetupModal();
-        applyServerState(data);
+        applyServerState(data, { force: !silent });
       } catch (e) {
+        const wasViewOnly = state.viewOnly;
         state.viewOnly = true;
+        lastServerSnapshot = null;
         if (!silent) showToast("보기 전용 화면입니다 (실시간 서버 연결 불가)");
-        render();
+        if (!wasViewOnly) render();
+      } finally {
+        refreshInFlight = false;
       }
     }
 
@@ -1076,6 +1193,7 @@
         if (state.selectedSlot && occupiedMap[state.selectedSlot]) {
           state.selectedSlot = null;
         }
+        const slotButtons = [];
         for (let i = 1; i <= jc; i++) {
           const btn = document.createElement("button");
           btn.type = "button";
@@ -1087,9 +1205,12 @@
           } else {
             if (state.selectedSlot === i) btn.classList.add("selected");
             btn.textContent = `${i}번 심사위원`;
+            btn.dataset.slot = String(i);
+            slotButtons.push(btn);
+            // 자리 선택은 클래스만 바꿔 표시한다(전체 화면을 다시 그리면 성함 입력창의 포커스·커서가 날아간다).
             btn.onclick = () => {
               state.selectedSlot = i;
-              render();
+              slotButtons.forEach((b) => b.classList.toggle("selected", b.dataset.slot === String(i)));
             };
           }
           slotGrid.appendChild(btn);
@@ -1102,6 +1223,7 @@
         nameInput.className = "input";
         nameInput.placeholder = "심사위원 성함 (예: 김교사)";
         nameInput.id = "judgeNameInput";
+        bindDraft(nameInput, "judge:name", "");
 
         const joinBtn = document.createElement("button");
         joinBtn.type = "button";
@@ -1119,7 +1241,8 @@
               judge_name: name,
               slot_no: state.selectedSlot
             });
-            applyServerState(data);
+            clearDraftsWithPrefix("judge:");
+            applyServerState(data, { force: true });
             showToast("심사위원으로 입장했습니다!");
           } catch (e) {
             showToast(e.message);
@@ -1159,18 +1282,18 @@
           if (state.viewOnly) return;
           if (!state.confirmLeave) {
             state.confirmLeave = true;
-            render();
+            render({ force: true });
             return;
           }
           try {
             const data = await apiCall("api/judge/leave", "POST", {});
             state.confirmLeave = false;
-            applyServerState(data);
+            applyServerState(data, { force: true });
             showToast("심사위원 자리에서 퇴장했습니다.");
           } catch (e) {
             state.confirmLeave = false;
             showToast(e.message);
-            render();
+            render({ force: true });
           }
         };
         leaveRow.appendChild(leaveBtn);
@@ -1193,7 +1316,7 @@
         chip.textContent = f.label;
         chip.onclick = () => {
           state.gradeFilter = f.key;
-          render();
+          render({ force: true });
         };
         filterRow.appendChild(chip);
       });
@@ -1310,7 +1433,7 @@
         chip.textContent = `${g}학년 순위`;
         chip.onclick = () => {
           state.rankGrade = g;
-          render();
+          render({ force: true });
         };
         filterRow.appendChild(chip);
       });
@@ -1436,6 +1559,7 @@
         pinIn.type = "password";
         pinIn.className = "input";
         pinIn.placeholder = "관리자 PIN 입력";
+        bindDraft(pinIn, "admin:pin", "");
         const unlockBtn = document.createElement("button");
         unlockBtn.type = "button";
         unlockBtn.className = "btn btn-primary";
@@ -1446,8 +1570,9 @@
           try {
             await apiCall("api/admin/verify", "POST", {});
             sessionStorage.setItem("admin_pin", state.adminPin);
+            clearDraftsWithPrefix("admin:");
             state.adminUnlocked = true;
-            render();
+            render({ force: true });
             showToast("관리자 모드가 열렸습니다.");
           } catch (e) {
             state.adminPin = "";
@@ -1495,7 +1620,7 @@
         state.adminPin = "";
         state.adminUnlocked = false;
         sessionStorage.removeItem("admin_pin");
-        render();
+        render({ force: true });
         showToast("관리자 모드를 잠갔습니다.");
       };
       sbBtnWrap.appendChild(sbOpenBtn);
@@ -1518,7 +1643,7 @@
       lTitle.textContent = "축제/대회 이름";
       const inTitle = document.createElement("input");
       inTitle.className = "input";
-      inTitle.value = state.public.config.festival_title;
+      bindDraft(inTitle, "settings:festival_title", state.public.config.festival_title);
       fTitle.appendChild(lTitle);
       fTitle.appendChild(inTitle);
       setCard.appendChild(fTitle);
@@ -1535,7 +1660,7 @@
       inJudge.min = "1";
       inJudge.max = "30";
       inJudge.className = "input";
-      inJudge.value = String(state.public.config.judge_count);
+      bindDraft(inJudge, "settings:judge_count", String(state.public.config.judge_count));
       fJudge.appendChild(lJudge);
       fJudge.appendChild(inJudge);
 
@@ -1555,6 +1680,7 @@
         if (state.public.config.score_mode === o.v) opt.selected = true;
         selMode.appendChild(opt);
       });
+      bindDraft(selMode, "settings:score_mode", state.public.config.score_mode);
       fMode.appendChild(lMode);
       fMode.appendChild(selMode);
 
@@ -1570,6 +1696,7 @@
       inPin.type = "password";
       inPin.className = "input";
       inPin.placeholder = "새 PIN 입력";
+      bindDraft(inPin, "settings:new_pin", "");
       fPin.appendChild(lPin);
       fPin.appendChild(inPin);
       setCard.appendChild(fPin);
@@ -1590,7 +1717,8 @@
             state.adminPin = inPin.value.trim();
             sessionStorage.setItem("admin_pin", state.adminPin);
           }
-          applyServerState(data);
+          clearDraftsWithPrefix("settings:");
+          applyServerState(data, { force: true });
           showToast("설정을 저장했습니다.");
         } catch (e) {
           showToast(e.message);
@@ -1608,9 +1736,20 @@
       critCard.appendChild(critTitle);
 
       const critRowsWrap = document.createElement("div");
-      const draftCriteria = state.public.criteria.map((c) => ({ ...c }));
+      // 항목 편집 중인 내용은 화면을 다시 그려도 유지되도록 state.criteriaDraft 에 보관한다.
+      if (!Array.isArray(state.criteriaDraft)) {
+        state.criteriaDraft = (state.public.criteria || []).map((c) => ({
+          key: String(c.id),
+          id: c.id,
+          name: c.name,
+          max_score: c.max_score
+        }));
+        state.criteriaDirty = false;
+      }
+      const draftCriteria = state.criteriaDraft;
 
       function renderCriteriaEditor() {
+        const focusInfo = captureFocus();
         critRowsWrap.replaceChildren();
         draftCriteria.forEach((c, idx) => {
           const r = document.createElement("div");
@@ -1622,7 +1761,8 @@
           nIn.style.flex = "2";
           nIn.placeholder = "항목명";
           nIn.value = c.name;
-          nIn.oninput = () => { c.name = nIn.value; };
+          nIn.dataset.draftKey = "crit:" + c.key + ":name";
+          nIn.oninput = () => { c.name = nIn.value; state.criteriaDirty = true; };
 
           const mIn = document.createElement("input");
           mIn.type = "number";
@@ -1631,7 +1771,8 @@
           mIn.style.flex = "1";
           mIn.placeholder = "만점";
           mIn.value = String(c.max_score);
-          mIn.oninput = () => { c.max_score = Number(mIn.value); };
+          mIn.dataset.draftKey = "crit:" + c.key + ":max";
+          mIn.oninput = () => { c.max_score = Number(mIn.value); state.criteriaDirty = true; };
 
           const delBtn = document.createElement("button");
           delBtn.type = "button";
@@ -1640,6 +1781,7 @@
           delBtn.disabled = draftCriteria.length <= 1;
           delBtn.onclick = () => {
             draftCriteria.splice(idx, 1);
+            state.criteriaDirty = true;
             renderCriteriaEditor();
           };
 
@@ -1648,6 +1790,7 @@
           r.appendChild(delBtn);
           critRowsWrap.appendChild(r);
         });
+        if (focusInfo) restoreFocus(focusInfo);
       }
       renderCriteriaEditor();
       critCard.appendChild(critRowsWrap);
@@ -1660,8 +1803,12 @@
       addCritBtn.className = "btn btn-muted";
       addCritBtn.textContent = "+ 항목 추가";
       addCritBtn.onclick = () => {
-        draftCriteria.push({ id: null, name: "", max_score: 20 });
+        critKeySeq += 1;
+        draftCriteria.push({ key: "new-" + critKeySeq, id: null, name: "", max_score: 20 });
+        state.criteriaDirty = true;
         renderCriteriaEditor();
+        const nameInputs = critRowsWrap.querySelectorAll('input[data-draft-key$=":name"]');
+        if (nameInputs.length) nameInputs[nameInputs.length - 1].focus();
       };
 
       const saveCritBtn = document.createElement("button");
@@ -1670,8 +1817,11 @@
       saveCritBtn.textContent = "채점 항목 저장";
       saveCritBtn.onclick = async () => {
         try {
-          const data = await apiCall("api/admin/criteria", "POST", { criteria: draftCriteria });
-          applyServerState(data);
+          const payload = draftCriteria.map((c) => ({ id: c.id, name: c.name, max_score: c.max_score }));
+          const data = await apiCall("api/admin/criteria", "POST", { criteria: payload });
+          state.criteriaDraft = null;
+          state.criteriaDirty = false;
+          applyServerState(data, { force: true });
           showToast("채점 항목을 저장했습니다.");
         } catch (e) {
           showToast(e.message);
@@ -1693,6 +1843,8 @@
       const editingTeam = (state.public.teams || []).find((t) => t.id === state.editingTeamId);
       const defaultGrade = editingTeam ? editingTeam.grade : state.adminGradeFilter;
       const nextOrder = (state.public.teams || []).filter((t) => t.grade === defaultGrade).length + 1;
+      // 팀 입력값 초안은 편집 중인 팀(또는 새 팀) 단위로 따로 보관한다.
+      const teamDraftScope = editingTeam ? "team:" + editingTeam.id : "team:new";
 
       const tGrid = document.createElement("div");
       tGrid.className = "grid-cards two-col";
@@ -1710,6 +1862,7 @@
         if (g === defaultGrade) opt.selected = true;
         selGrade.appendChild(opt);
       });
+      bindDraft(selGrade, teamDraftScope + ":grade", String(defaultGrade));
       fGrade.appendChild(lGrade);
       fGrade.appendChild(selGrade);
 
@@ -1721,7 +1874,7 @@
       inOrder.type = "number";
       inOrder.min = "1";
       inOrder.className = "input";
-      inOrder.value = String(editingTeam ? editingTeam.perform_order : nextOrder);
+      bindDraft(inOrder, teamDraftScope + ":order", String(editingTeam ? editingTeam.perform_order : nextOrder));
       fOrder.appendChild(lOrder);
       fOrder.appendChild(inOrder);
 
@@ -1739,7 +1892,7 @@
       const inName = document.createElement("input");
       inName.className = "input";
       inName.placeholder = "예: 2학년 3반";
-      inName.value = editingTeam ? editingTeam.team_name : "";
+      bindDraft(inName, teamDraftScope + ":name", editingTeam ? editingTeam.team_name : "");
       fName.appendChild(lName);
       fName.appendChild(inName);
 
@@ -1750,7 +1903,7 @@
       const inGenre = document.createElement("input");
       inGenre.className = "input";
       inGenre.placeholder = "예: 댄스, 보컬, 밴드";
-      inGenre.value = editingTeam ? editingTeam.genre : "";
+      bindDraft(inGenre, teamDraftScope + ":genre", editingTeam ? editingTeam.genre : "");
       fGenre.appendChild(lGenre);
       fGenre.appendChild(inGenre);
 
@@ -1765,7 +1918,7 @@
       const inSong = document.createElement("input");
       inSong.className = "input";
       inSong.placeholder = "예: Supernova 메들리";
-      inSong.value = editingTeam ? editingTeam.title : "";
+      bindDraft(inSong, teamDraftScope + ":title", editingTeam ? editingTeam.title : "");
       fSong.appendChild(lSong);
       fSong.appendChild(inSong);
       teamCard.appendChild(fSong);
@@ -1777,7 +1930,7 @@
       const inMem = document.createElement("input");
       inMem.className = "input";
       inMem.placeholder = "예: 김민수, 이지은 외 4명";
-      inMem.value = editingTeam ? editingTeam.participants : "";
+      bindDraft(inMem, teamDraftScope + ":participants", editingTeam ? editingTeam.participants : "");
       fMem.appendChild(lMem);
       fMem.appendChild(inMem);
       teamCard.appendChild(fMem);
@@ -1802,7 +1955,8 @@
           });
           state.editingTeamId = null;
           state.adminGradeFilter = g;
-          applyServerState(data);
+          clearDraftsWithPrefix(teamDraftScope + ":");
+          applyServerState(data, { force: true });
           showToast(editingTeam ? "팀 정보를 수정했습니다." : "참가팀을 추가했습니다.");
         } catch (e) {
           showToast(e.message);
@@ -1817,7 +1971,7 @@
         cancelEditBtn.textContent = "취소";
         cancelEditBtn.onclick = () => {
           state.editingTeamId = null;
-          render();
+          render({ force: true });
         };
         tActions.appendChild(cancelEditBtn);
       }
@@ -1841,7 +1995,7 @@
         chip.textContent = `${g}학년`;
         chip.onclick = () => {
           state.adminGradeFilter = g;
-          render();
+          render({ force: true });
         };
         gFilter.appendChild(chip);
       });
@@ -1887,7 +2041,7 @@
           upBtn.onclick = async () => {
             try {
               const data = await apiCall("api/admin/team/reorder", "POST", { id: t.id, direction: "up" });
-              applyServerState(data);
+              applyServerState(data, { force: true });
             } catch (e) { showToast(e.message); }
           };
 
@@ -1899,7 +2053,7 @@
           downBtn.onclick = async () => {
             try {
               const data = await apiCall("api/admin/team/reorder", "POST", { id: t.id, direction: "down" });
-              applyServerState(data);
+              applyServerState(data, { force: true });
             } catch (e) { showToast(e.message); }
           };
 
@@ -1909,7 +2063,7 @@
           editBtn.textContent = "수정";
           editBtn.onclick = () => {
             state.editingTeamId = t.id;
-            render();
+            render({ force: true });
             window.scrollTo({ top: 0, behavior: "smooth" });
           };
 
@@ -1920,13 +2074,14 @@
           delBtn.onclick = async () => {
             if (state.confirmDeleteTeamId !== t.id) {
               state.confirmDeleteTeamId = t.id;
-              render();
+              render({ force: true });
               return;
             }
             try {
               const data = await apiCall("api/admin/team/delete", "POST", { id: t.id });
               state.confirmDeleteTeamId = null;
-              applyServerState(data);
+              clearDraftsWithPrefix("team:" + t.id + ":");
+              applyServerState(data, { force: true });
               showToast("팀을 삭제했습니다.");
             } catch (e) { showToast(e.message); }
           };
@@ -1972,7 +2127,7 @@
           rst.onclick = async () => {
             try {
               const data = await apiCall("api/admin/judge/reset", "POST", { slot_no: j.slot_no });
-              applyServerState(data);
+              applyServerState(data, { force: true });
               showToast(`${j.slot_no}번 심사위원(${j.judge_name})을 퇴장시켰습니다.`);
             } catch (e) { showToast(e.message); }
           };
@@ -1990,13 +2145,13 @@
       resetAllBtn.onclick = async () => {
         if (!state.confirmResetJudges) {
           state.confirmResetJudges = true;
-          render();
+          render({ force: true });
           return;
         }
         try {
           const data = await apiCall("api/admin/judge/reset", "POST", { slot_no: "all" });
           state.confirmResetJudges = false;
-          applyServerState(data);
+          applyServerState(data, { force: true });
           showToast("모든 심사위원 자리와 점수를 초기화했습니다.");
         } catch (e) { showToast(e.message); }
       };
@@ -2023,7 +2178,7 @@
       srvInput.className = "input";
       srvInput.type = "url";
       srvInput.placeholder = "https://script.google.com/macros/s/.../exec";
-      srvInput.value = API_URL || "";
+      bindDraft(srvInput, "server:url", API_URL || "");
       const srvSaveBtn = document.createElement("button");
       srvSaveBtn.type = "button";
       srvSaveBtn.className = "btn btn-muted";
@@ -2036,6 +2191,7 @@
           return;
         }
         setApiUrl(url);
+        clearDraftsWithPrefix("server:");
         showToast("서버 주소를 저장했습니다.");
         await refreshState(false);
       };
@@ -2073,11 +2229,9 @@
     function renderModalCriteria() {
       const wrap = $("modalCriteriaList");
       wrap.replaceChildren();
-      let sum = 0;
 
       (state.public.criteria || []).forEach((c) => {
         const val = state.draftScores[c.id] ?? 0;
-        sum += val;
 
         const box = document.createElement("div");
         box.className = "criterion-box";
@@ -2096,20 +2250,27 @@
         const ctrls = document.createElement("div");
         ctrls.className = "score-controls";
 
-        const minusBtn = document.createElement("button");
-        minusBtn.type = "button";
-        minusBtn.className = "btn btn-muted btn-sm";
-        minusBtn.textContent = "-1";
-        minusBtn.onclick = () => {
-          state.draftScores[c.id] = Math.max(0, (state.draftScores[c.id] ?? 0) - 1);
-          renderModalCriteria();
-        };
-
         const range = document.createElement("input");
         range.type = "range";
         range.min = "0";
         range.max = String(c.max_score);
         range.value = String(val);
+
+        // -1/+1 버튼도 목록을 다시 그리지 않고 해당 항목의 슬라이더·점수만 갱신한다(포커스 유지).
+        const applyValue = (nextVal) => {
+          const v = Math.max(0, Math.min(Number(c.max_score), Number(nextVal)));
+          state.draftScores[c.id] = v;
+          range.value = String(v);
+          valEl.textContent = `${v}점`;
+          updateModalTotal();
+        };
+
+        const minusBtn = document.createElement("button");
+        minusBtn.type = "button";
+        minusBtn.className = "btn btn-muted btn-sm";
+        minusBtn.textContent = "-1";
+        minusBtn.onclick = () => applyValue((state.draftScores[c.id] ?? 0) - 1);
+
         range.oninput = () => {
           state.draftScores[c.id] = Number(range.value);
           valEl.textContent = `${range.value}점`;
@@ -2120,10 +2281,7 @@
         plusBtn.type = "button";
         plusBtn.className = "btn btn-muted btn-sm";
         plusBtn.textContent = "+1";
-        plusBtn.onclick = () => {
-          state.draftScores[c.id] = Math.min(c.max_score, (state.draftScores[c.id] ?? 0) + 1);
-          renderModalCriteria();
-        };
+        plusBtn.onclick = () => applyValue((state.draftScores[c.id] ?? 0) + 1);
 
         ctrls.appendChild(minusBtn);
         ctrls.appendChild(range);
@@ -2133,7 +2291,7 @@
         wrap.appendChild(box);
       });
 
-      $("modalTotalScore").textContent = `${sum} / ${state.public.max_total}점`;
+      updateModalTotal();
     }
 
     function updateModalTotal() {
@@ -2282,7 +2440,20 @@
       });
     }
 
-    function render() {
+    let deferredRender = false;
+    let deferredFlushTimer = null;
+    let pointerDown = false;
+
+    function render(opts) {
+      const force = !!(opts && opts.force);
+      // 사용자가 본문 입력창에 포커스를 두고 편집 중이면 화면을 덮어쓰지 않고 보류한다.
+      if (!force && editingInContent()) {
+        deferredRender = true;
+        return;
+      }
+      deferredRender = false;
+      const focusInfo = captureFocus();
+
       renderHeader();
       document.querySelectorAll(".nav-tab").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === state.activeTab);
@@ -2294,13 +2465,36 @@
       else if (state.activeTab === "rank") renderRankTab(content);
       else renderAdminTab(content);
 
+      if (focusInfo) restoreFocus(focusInfo);
+
       if (state.scoreboardOpen) renderScoreboard();
     }
+
+    // 보류된 렌더는 입력창에서 포커스가 벗어나고(또는 버튼 클릭이 끝나고) 나서 반영한다.
+    function flushDeferredRender() {
+      deferredFlushTimer = null;
+      if (!deferredRender) return;
+      if (pointerDown) return;
+      if (editingInContent()) return;
+      render({ force: true });
+    }
+
+    function scheduleDeferredFlush(delay) {
+      if (!deferredRender) return;
+      if (deferredFlushTimer) clearTimeout(deferredFlushTimer);
+      deferredFlushTimer = setTimeout(flushDeferredRender, delay === undefined ? 150 : delay);
+    }
+
+    document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+    window.addEventListener("pointerup", () => { pointerDown = false; scheduleDeferredFlush(); }, true);
+    window.addEventListener("pointercancel", () => { pointerDown = false; scheduleDeferredFlush(); }, true);
+    document.addEventListener("focusout", () => scheduleDeferredFlush(), true);
+    document.addEventListener("click", () => { pointerDown = false; scheduleDeferredFlush(); }, true);
 
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.activeTab = btn.dataset.tab;
-        render();
+        render({ force: true });
         refreshState(true);
       });
     });
@@ -2345,7 +2539,7 @@
           scores: state.draftScores
         });
         $("scoreModal").classList.remove("open");
-        applyServerState(data);
+        applyServerState(data, { force: true });
         showToast("채점 점수가 저장되었습니다!");
       } catch (e) {
         showToast(e.message);
@@ -2357,7 +2551,7 @@
     });
 
     setInterval(() => {
-      if (document.visibilityState === "visible" && !state.viewOnly) {
+      if (document.visibilityState === "visible" && API_URL) {
         refreshState(true);
       }
     }, 5000);
