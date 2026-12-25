@@ -848,6 +848,41 @@
       border: 1px dashed var(--border);
       border-radius: var(--radius);
     }
+
+    .closed-badge {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(234, 179, 8, 0.16);
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      color: #92400e;
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .sb-closed-badge {
+      display: none;
+      margin-top: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(234, 179, 8, 0.2);
+      border: 1px solid rgba(234, 179, 8, 0.5);
+      color: #fde047;
+      font-weight: 800;
+      font-size: 13px;
+      width: fit-content;
+    }
+    .closed-banner {
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      background: rgba(234, 179, 8, 0.16);
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      color: #92400e;
+      font-weight: 800;
+      font-size: 14px;
+      line-height: 1.5;
+    }
   </style>
 </head>
 <body>
@@ -883,6 +918,7 @@
         </div>
         <button class="btn btn-muted btn-sm" id="closeModalBtn" type="button">닫기</button>
       </div>
+      <div class="closed-banner" id="modalClosedNotice" style="display:none;">🔒 채점이 마감되어 점수를 수정할 수 없습니다.</div>
       <div id="modalCriteriaList"></div>
       <div style="display:flex; justify-content:space-between; align-items:center; padding: 10px 4px 14px; font-weight:800; font-size:16px;">
         <span>총점 합계</span>
@@ -898,6 +934,7 @@
       <div>
         <h2 class="sb-title" id="sbTitle">산마루축제 실시간 스코어보드</h2>
         <div class="sb-sub" id="sbSub">실시간 자동 집계 중</div>
+        <div class="sb-closed-badge" id="sbClosedBadge">🔒 채점 마감 · 최종 순위 공개</div>
       </div>
       <div class="sb-controls" id="sbControls"></div>
     </div>
@@ -1017,16 +1054,20 @@
     }
 
     const state = {
+      // 공개 상태: 팀·심사위원 메타데이터와 본인 점수만 담는다. 순위·집계 점수는 state.admin 에만 보관한다.
       public: {
         config: { festival_title: "대경중학교 산마루축제 장기자랑", judge_count: 5, score_mode: "sum" },
         max_total: 100,
         criteria: [],
         teams: [],
-        judges: [],
-        judge_progress: [],
-        all_judges_complete: false
+        judges: []
       },
       me: { user_id: USER_ID, is_owner: false, my_judge: null, my_scores: {} },
+      // 관리자 전용 데이터(순위·총점/평균·항목 평균·채점 현황). 잠금 해제 중에만 채워지고 잠그면 즉시 비운다.
+      admin: null,
+      adminLegacy: false,
+      // 채점 마감(scoring_closed=true) 상태에서 서버가 공개한 최종 결과(팀별 순위·총점·평균 등).
+      results: null,
       activeTab: "judge",
       gradeFilter: "all",
       rankGrade: 1,
@@ -1104,7 +1145,7 @@
     // 서버가 내려준 심사위원별 채점 현황(judge_progress)을 슬롯 순으로 돌려준다.
     // 서버 응답에 아직 없을 때(구버전 응답 등)에는 입장 여부만이라도 슬롯 1..N 으로 구성한다.
     function judgeProgressList() {
-      const serverList = state.public.judge_progress;
+      const serverList = state.admin && state.admin.judge_progress;
       if (Array.isArray(serverList) && serverList.length > 0) {
         return serverList.slice().sort((a, b) => Number(a.slot_no) - Number(b.slot_no));
       }
@@ -1129,6 +1170,170 @@
         });
       }
       return out;
+    }
+
+    /* ---------- 관리자 전용 잠금·데이터 ---------- */
+    // 관리자 응답(admin_state · 관리자 액션 · 구버전 서버 전체 상태)인지 판별한다.
+    function hasAdminPayload(data) {
+      if (!data || typeof data !== "object") return false;
+      if (Array.isArray(data.judge_progress)) return true;
+      if (Array.isArray(data.teams) && data.teams.some((t) => t && (Object.prototype.hasOwnProperty.call(t, "sum_score") || Object.prototype.hasOwnProperty.call(t, "rank")))) return true;
+      return false;
+    }
+
+    function isScoringClosed() {
+      const cfg = state.public && state.public.config;
+      return !!(cfg && cfg.scoring_closed === true);
+    }
+
+    // 순위표·스코어보드에 그릴 팀 데이터: 관리자 해제 중이면 전체 상태, 마감 공개 중이면 공개 결과.
+    function displayTeams() {
+      if (state.adminUnlocked && state.admin) return state.admin.teams || [];
+      if (isScoringClosed() && state.results) return state.results.teams || [];
+      return [];
+    }
+
+    // 마감 상태에서 채점 모달의 입력·저장 버튼을 읽기 전용으로 만든다.
+    function syncScoreModalLock() {
+      const closed = isScoringClosed();
+      const saveBtn = $("saveScoreBtn");
+      if (saveBtn) {
+        saveBtn.disabled = closed;
+        saveBtn.textContent = closed ? "채점 마감됨" : "채점 점수 저장";
+      }
+      const notice = $("modalClosedNotice");
+      if (notice) notice.style.display = closed ? "block" : "none";
+      const nodes = document.querySelectorAll("#modalCriteriaList input, #modalCriteriaList button");
+      for (let i = 0; i < nodes.length; i++) nodes[i].disabled = closed;
+    }
+
+    // 메모리에 들고 있던 관리자 전용 순위·집계 점수·채점 현황을 즉시 비운다.
+    function clearAdminState() {
+      state.admin = null;
+      state.adminUnlocked = false;
+      state.adminPin = "";
+      state.adminLegacy = false;
+      try { sessionStorage.removeItem("admin_pin"); } catch (e) {}
+      if (state.scoreboardOpen) closeScoreboard();
+      const sbGrid = $("sbGrid");
+      if (sbGrid) sbGrid.replaceChildren();
+      const sbControls = $("sbControls");
+      if (sbControls) sbControls.replaceChildren();
+      lastServerSnapshot = null;
+    }
+
+    function lockAdmin(showMessage) {
+      clearAdminState();
+      state.editingTeamId = null;
+      state.criteriaDraft = null;
+      state.criteriaDirty = false;
+      clearDraftsWithPrefix("admin:");
+      render({ force: true });
+      if (showMessage) showToast("관리자 모드를 잠갔습니다.");
+    }
+
+    // 비밀번호 확인 → admin_state(POST) 로 전체 상태를 받아 순위표·관리자 탭을 함께 잠금 해제한다.
+    // 구버전 Apps Script(admin_state 미지원)에서는 기존 state 응답으로 폴백하고 안내를 표시한다.
+    async function attemptAdminUnlock(pinInput) {
+      const pin = pinInput ? String(pinInput.value || "").trim() : "";
+      if (!pin) {
+        showToast("관리자 비밀번호를 입력해 주세요.");
+        return;
+      }
+      state.adminPin = pin;
+      try {
+        await apiCall("api/admin/verify", "POST", {});
+      } catch (e) {
+        state.adminPin = "";
+        showToast(e.message || "관리자 비밀번호가 일치하지 않습니다.");
+        return;
+      }
+      let data = null;
+      let legacy = false;
+      try {
+        data = await apiCall("api/admin_state", "POST", {});
+      } catch (e) {
+        if (String((e && e.message) || "").indexOf("알 수 없는 요청") >= 0) {
+          legacy = true;
+          try {
+            data = await apiCall("api/state");
+          } catch (e2) {
+            state.adminPin = "";
+            showToast(e2.message);
+            return;
+          }
+        } else {
+          state.adminPin = "";
+          showToast(e.message);
+          return;
+        }
+      }
+      if (!hasAdminPayload(data)) {
+        state.adminPin = "";
+        showToast("관리자 상태를 불러오지 못했습니다. 서버(Code.gs)를 최신 버전으로 배포해 주세요.");
+        return;
+      }
+      try { sessionStorage.setItem("admin_pin", state.adminPin); } catch (e) {}
+      clearDraftsWithPrefix("admin:");
+      state.adminUnlocked = true;
+      state.adminLegacy = legacy;
+      applyServerState(data, { force: true });
+      showToast("관리자 모드가 열렸습니다.");
+    }
+
+    // 관리자 탭과 순위표 탭이 같은 톤으로 쓰는 PIN 잠금 카드.
+    function buildAdminLockCard(opts) {
+      const o = opts || {};
+      const lockCard = document.createElement("div");
+      lockCard.className = "card";
+      const t = document.createElement("div");
+      t.className = "card-title";
+      t.textContent = o.title || "🔐 관리자 모드 잠금 해제";
+      lockCard.appendChild(t);
+
+      const note = document.createElement("div");
+      note.className = "muted-note";
+      note.style.marginBottom = "10px";
+      note.textContent = o.note || "관리자 비밀번호를 입력해야 진입할 수 있습니다. (초기 비밀번호: 1234 · 로그인 후 변경 가능)";
+      lockCard.appendChild(note);
+
+      const row = document.createElement("div");
+      row.className = "inline-row";
+      const pinIn = document.createElement("input");
+      pinIn.type = "password";
+      pinIn.className = "input";
+      pinIn.placeholder = "관리자 PIN 입력";
+      bindDraft(pinIn, "admin:pin", "");
+      pinIn.addEventListener("keydown", (e) => {
+        if (e && e.key === "Enter") {
+          e.preventDefault();
+          attemptAdminUnlock(pinIn);
+        }
+      });
+      const unlockBtn = document.createElement("button");
+      unlockBtn.type = "button";
+      unlockBtn.className = "btn btn-primary";
+      unlockBtn.style.flexShrink = "0";
+      unlockBtn.textContent = "확인";
+      unlockBtn.onclick = () => attemptAdminUnlock(pinIn);
+      row.appendChild(pinIn);
+      row.appendChild(unlockBtn);
+      lockCard.appendChild(row);
+
+      if (o.withScoreboardLock) {
+        const sbLockBtn = document.createElement("button");
+        sbLockBtn.type = "button";
+        sbLockBtn.className = "btn btn-muted";
+        sbLockBtn.style.width = "100%";
+        sbLockBtn.style.marginTop = "10px";
+        sbLockBtn.textContent = "🔒 전체화면 스코어보드 (관리자 전용)";
+        sbLockBtn.onclick = () => {
+          showToast("관리자 비밀번호를 입력해야 전체화면 스코어보드를 열 수 있습니다.");
+          try { pinIn.focus(); } catch (e) {}
+        };
+        lockCard.appendChild(sbLockBtn);
+      }
+      return lockCard;
     }
 
     /* ---------- 입력값 보존 · 렌더 가드 (포커스·커서·작성 중인 값 보호) ---------- */
@@ -1284,14 +1489,22 @@
       if (data.config) {
         const prevCriteriaSig = stableStringify(state.public.criteria || []);
         const nextCriteria = data.criteria || [];
+        // 공개 상태에는 팀 기본 정보만 보관한다(순위·집계 점수는 state.admin 에만).
+        const nextTeams = (data.teams || []).map((t) => ({
+          id: t.id,
+          grade: t.grade,
+          team_name: t.team_name,
+          genre: t.genre,
+          title: t.title,
+          participants: t.participants,
+          perform_order: t.perform_order
+        }));
         state.public = {
           config: data.config,
           max_total: data.max_total,
           criteria: nextCriteria,
-          teams: data.teams || [],
-          judges: data.judges || [],
-          judge_progress: Array.isArray(data.judge_progress) ? data.judge_progress : [],
-          all_judges_complete: !!data.all_judges_complete
+          teams: nextTeams,
+          judges: data.judges || []
         };
         // 관리자가 항목을 편집 중이 아닐 때만 서버의 최신 항목으로 편집 초안을 맞춘다.
         if (!state.criteriaDirty && stableStringify(nextCriteria) !== prevCriteriaSig) {
@@ -1301,7 +1514,30 @@
       if (data.me) {
         state.me = data.me;
       }
-      const snapshot = stableStringify({ p: state.public, m: state.me });
+      // 채점 마감 상태에서는 서버가 공개한 최종 순위·총점·평균을 별도로 보관한다.
+      if (data.config) {
+        if (data.config.scoring_closed === true) {
+          state.results = { teams: Array.isArray(data.teams) ? data.teams : [] };
+        } else {
+          state.results = null;
+        }
+      }
+      // 관리자 전용 집계(순위·점수·채점 현황)는 잠금 해제 상태에서만 메모리에 보관한다.
+      if (state.adminUnlocked && hasAdminPayload(data)) {
+        state.admin = {
+          teams: Array.isArray(data.teams) ? data.teams : (state.admin ? state.admin.teams : []),
+          judge_progress: Array.isArray(data.judge_progress)
+            ? data.judge_progress
+            : ((state.admin && Array.isArray(state.admin.judge_progress)) ? state.admin.judge_progress : []),
+          all_judges_complete: typeof data.all_judges_complete === "boolean"
+            ? data.all_judges_complete
+            : !!(state.admin && state.admin.all_judges_complete)
+        };
+      } else if (!state.adminUnlocked) {
+        // 잠금 상태에서는 구버전 서버가 집계를 함께 내려줘도 메모리에 남기지 않는다.
+        state.admin = null;
+      }
+      const snapshot = stableStringify({ p: state.public, m: state.me, a: state.admin, r: state.results });
       // 실제 서버 데이터가 바뀌지 않았으면 DOM을 다시 그리지 않는다(폴링으로 인한 포커스 이탈 방지).
       if (!force && snapshot === lastServerSnapshot) return;
       lastServerSnapshot = snapshot;
@@ -1335,7 +1571,34 @@
       if (refreshInFlight) return;
       refreshInFlight = true;
       try {
-        const data = await apiCall("api/state");
+        let data;
+        if (state.adminUnlocked && state.adminPin) {
+          if (state.adminLegacy) {
+            // 구버전 Apps Script: admin_state 미지원 → 기존 state(GET) 응답을 사용한다.
+            data = await apiCall("api/state");
+            if (!hasAdminPayload(data)) {
+              // 서버가 새 버전으로 바뀐 경우 → admin_state 로 전환
+              state.adminLegacy = false;
+              data = await apiCall("api/admin_state", "POST", {});
+            }
+          } else {
+            try {
+              data = await apiCall("api/admin_state", "POST", {});
+            } catch (e) {
+              const msg = String((e && e.message) || "");
+              if (/관리자|권한|비밀번호|PIN/.test(msg)) {
+                // 비밀번호가 바뀌는 등 관리자 인증이 더 이상 유효하지 않음 → 즉시 잠금·집계 데이터 비우기
+                clearAdminState();
+                showToast("관리자 잠금이 해제되었습니다. 비밀번호를 다시 입력해 주세요.");
+                data = await apiCall("api/state");
+              } else {
+                throw e;
+              }
+            }
+          }
+        } else {
+          data = await apiCall("api/state");
+        }
         state.viewOnly = false;
         state.needsSetup = false;
         hideSetupModal();
@@ -1386,6 +1649,15 @@
     }
 
     function renderJudgeTab(container) {
+      const scoringClosed = isScoringClosed();
+      if (scoringClosed) {
+        const banner = document.createElement("div");
+        banner.id = "scoringClosedBanner";
+        banner.className = "closed-banner";
+        banner.textContent = "🔒 채점이 마감되어 점수를 수정할 수 없습니다.";
+        container.appendChild(banner);
+      }
+
       // 1. If not registered as a judge yet (and not viewOnly), show join card
       if (!state.me.my_judge && !state.viewOnly) {
         const joinCard = document.createElement("div");
@@ -1497,8 +1769,13 @@
         leaveBtn.type = "button";
         leaveBtn.className = "btn btn-danger btn-sm";
         leaveBtn.textContent = state.confirmLeave ? "정말 퇴장할까요? (내 점수도 삭제)" : "퇴장하기";
+        leaveBtn.disabled = scoringClosed;
         leaveBtn.onclick = async () => {
           if (state.viewOnly) return;
+          if (isScoringClosed()) {
+            showToast("채점이 마감되어 점수를 수정할 수 없습니다.");
+            return;
+          }
           if (!state.confirmLeave) {
             state.confirmLeave = true;
             render({ force: true });
@@ -1620,8 +1897,16 @@
 
         const footer = document.createElement("div");
         footer.className = "team-footer";
+        // 다른 심사위원의 채점 여부·점수는 표시하지 않고, 본인 채점 완료 여부만 보여준다.
+        const myCriteriaList = state.public.criteria || [];
+        const myEnteredCount = myTeamScores
+          ? myCriteriaList.filter((c) => myTeamScores[String(c.id)] !== undefined).length
+          : 0;
+        const myComplete = hasMyScore && myCriteriaList.length > 0 && myEnteredCount === myCriteriaList.length;
         const jProgress = document.createElement("span");
-        jProgress.textContent = `심사 진행 ${team.scored_judges}/${state.public.config.judge_count}명`;
+        jProgress.textContent = myComplete
+          ? "내 채점 완료"
+          : (hasMyScore ? `내 채점 ${myEnteredCount}/${myCriteriaList.length}항목` : "내 채점 전");
         const actionHint = document.createElement("span");
         actionHint.textContent = hasMyScore ? "눌러서 점수 수정 ›" : "눌러서 채점하기 ›";
         footer.appendChild(jProgress);
@@ -1635,6 +1920,34 @@
     }
 
     function renderRankTab(container) {
+      const closed = isScoringClosed();
+      // 평소에는 관리자 비밀번호로 잠금 해제된 경우에만 보여준다(관리자 탭과 동일한 잠금 카드).
+      // 채점 마감 상태에서는 최종 순위가 공개되므로 PIN 없이도 열린다.
+      if (!closed && (!state.adminUnlocked || !state.admin)) {
+        container.appendChild(buildAdminLockCard({
+          title: "🔐 순위표 잠금 해제",
+          note: "학년별 순위와 집계 점수는 관리자 비밀번호를 입력한 뒤에 볼 수 있습니다. 관리자 탭과 함께 잠금 해제됩니다. (초기 비밀번호: 1234 · 로그인 후 변경 가능)",
+          withScoreboardLock: true
+        }));
+        return;
+      }
+
+      if (closed) {
+        const closedBadge = document.createElement("div");
+        closedBadge.id = "rankClosedBadge";
+        closedBadge.className = "closed-badge";
+        closedBadge.textContent = "🔒 채점 마감 · 최종 순위 공개";
+        container.appendChild(closedBadge);
+      }
+
+      if (state.adminLegacy) {
+        const legacyNote = document.createElement("div");
+        legacyNote.className = "muted-note";
+        legacyNote.style.marginBottom = "10px";
+        legacyNote.textContent = "⚠️ 서버가 구버전이라 순위 데이터가 서버에서 잠기지 않은 상태로 내려옵니다. Apps Script에 최신 Code.gs를 배포하면 서버에서도 보호됩니다.";
+        container.appendChild(legacyNote);
+      }
+
       const topRow = document.createElement("div");
       topRow.style.display = "flex";
       topRow.style.justifyContent = "space-between";
@@ -1667,13 +1980,27 @@
       topRow.appendChild(refreshBtn);
       container.appendChild(topRow);
 
+      if (closed) {
+        const sbRow = document.createElement("div");
+        sbRow.style.marginBottom = "10px";
+        const sbBtn = document.createElement("button");
+        sbBtn.type = "button";
+        sbBtn.id = "rankScoreboardBtn";
+        sbBtn.className = "btn btn-dark";
+        sbBtn.style.width = "100%";
+        sbBtn.textContent = "📺 전체화면 스코어보드 열기";
+        sbBtn.onclick = () => openScoreboard();
+        sbRow.appendChild(sbBtn);
+        container.appendChild(sbRow);
+      }
+
       const rankNote = document.createElement("div");
       rankNote.className = "muted-note";
       rankNote.style.marginBottom = "10px";
       rankNote.textContent = "순위는 심사위원 총점 기준이며, 괄호 안은 심사위원 평균 점수입니다.";
       container.appendChild(rankNote);
 
-      const gradeTeams = teamsWithSumRanks(state.public.teams, state.rankGrade);
+      const gradeTeams = teamsWithSumRanks(displayTeams(), state.rankGrade);
 
       if (gradeTeams.length === 0) {
         const empty = document.createElement("div");
@@ -1765,51 +2092,17 @@
         return;
       }
 
-      if (!state.adminUnlocked) {
-        const lockCard = document.createElement("div");
-        lockCard.className = "card";
-        const t = document.createElement("div");
-        t.className = "card-title";
-        t.textContent = "🔐 관리자 모드 잠금 해제";
-        lockCard.appendChild(t);
-
-        const note = document.createElement("div");
-        note.className = "muted-note";
-        note.style.marginBottom = "10px";
-        note.textContent = "관리자 비밀번호를 입력해야 진입할 수 있습니다. (초기 비밀번호: 1234 · 로그인 후 변경 가능)";
-        lockCard.appendChild(note);
-
-        const row = document.createElement("div");
-        row.className = "inline-row";
-        const pinIn = document.createElement("input");
-        pinIn.type = "password";
-        pinIn.className = "input";
-        pinIn.placeholder = "관리자 PIN 입력";
-        bindDraft(pinIn, "admin:pin", "");
-        const unlockBtn = document.createElement("button");
-        unlockBtn.type = "button";
-        unlockBtn.className = "btn btn-primary";
-        unlockBtn.style.flexShrink = "0";
-        unlockBtn.textContent = "확인";
-        unlockBtn.onclick = async () => {
-          state.adminPin = pinIn.value.trim();
-          try {
-            await apiCall("api/admin/verify", "POST", {});
-            sessionStorage.setItem("admin_pin", state.adminPin);
-            clearDraftsWithPrefix("admin:");
-            state.adminUnlocked = true;
-            render({ force: true });
-            showToast("관리자 모드가 열렸습니다.");
-          } catch (e) {
-            state.adminPin = "";
-            showToast(e.message);
-          }
-        };
-        row.appendChild(pinIn);
-        row.appendChild(unlockBtn);
-        lockCard.appendChild(row);
-        container.appendChild(lockCard);
+      if (!state.adminUnlocked || !state.admin) {
+        container.appendChild(buildAdminLockCard());
         return;
+      }
+
+      if (state.adminLegacy) {
+        const legacyNote = document.createElement("div");
+        legacyNote.className = "muted-note";
+        legacyNote.style.marginBottom = "10px";
+        legacyNote.textContent = "⚠️ 서버가 구버전이라 서버 쪽 잠금 없이 동작합니다. Apps Script에 최신 Code.gs를 배포하면 서버에서도 보호됩니다.";
+        container.appendChild(legacyNote);
       }
 
       // 0. Judge Progress Overview (심사위원별 채점 현황)
@@ -1822,7 +2115,7 @@
       progressTitleText.textContent = "📊 심사위원별 채점 현황";
       progressTitle.appendChild(progressTitleText);
 
-      const hasProgressData = Array.isArray(state.public.judge_progress) && state.public.judge_progress.length > 0;
+      const hasProgressData = !!(state.admin && Array.isArray(state.admin.judge_progress) && state.admin.judge_progress.length > 0);
       const judgeProgress = judgeProgressList();
       const progressTotal = judgeProgress.length;
       const progressDone = judgeProgress.filter((p) => !!p.is_complete).length;
@@ -1911,6 +2204,52 @@
       progressCard.appendChild(progressList);
       container.appendChild(progressCard);
 
+      // 0-2. 채점 마감 / 마감 해제 (실수 방지 확인 포함)
+      const closeCard = document.createElement("div");
+      closeCard.className = "card";
+      closeCard.id = "scoringCloseCard";
+      const closeTitle = document.createElement("div");
+      closeTitle.className = "card-title";
+      closeTitle.textContent = "🔒 채점 마감 · 최종 순위 공개";
+      closeCard.appendChild(closeTitle);
+
+      const closeNote = document.createElement("div");
+      closeNote.className = "muted-note";
+      closeNote.style.marginBottom = "10px";
+      closeNote.textContent = isScoringClosed()
+        ? "채점이 마감되어 최종 순위가 공개 중입니다. 해제하면 순위표가 다시 관리자 전용으로 잠기고 심사위원 점수 수정이 허용됩니다."
+        : "채점을 마감하면 점수 수정이 차단되고 최종 순위가 모든 사람에게 공개됩니다.";
+      closeCard.appendChild(closeNote);
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.id = "scoringCloseToggle";
+      closeBtn.className = isScoringClosed() ? "btn btn-danger" : "btn btn-primary";
+      closeBtn.style.width = "100%";
+      closeBtn.textContent = isScoringClosed() ? "채점 마감 해제(수정 허용)" : "채점 마감 및 순위 공개";
+      closeBtn.onclick = async () => {
+        const currentlyClosed = isScoringClosed();
+        const nextClosed = !currentlyClosed;
+        const confirmMsg = nextClosed
+          ? "채점을 마감하고 최종 순위를 공개할까요? 마감 후에는 심사위원 점수 수정이 차단됩니다."
+          : "채점 마감을 해제할까요? 순위표가 다시 관리자 비밀번호로 잠기고 점수 수정이 허용됩니다.";
+        if (typeof window.confirm === "function" && !window.confirm(confirmMsg)) return;
+        try {
+          const data = await apiCall("api/set_scoring_closed", "POST", { closed: nextClosed });
+          applyServerState(data, { force: true });
+          showToast(nextClosed ? "채점을 마감했습니다. 최종 순위가 공개됩니다." : "채점 마감을 해제했습니다. 점수 수정이 다시 허용됩니다.");
+        } catch (e) {
+          const msg = String((e && e.message) || "");
+          if (msg.indexOf("알 수 없는 요청") >= 0) {
+            showToast("이 서버는 채점 마감 기능을 지원하지 않습니다. Apps Script에 최신 Code.gs를 배포해 주세요.");
+          } else {
+            showToast(msg);
+          }
+        }
+      };
+      closeCard.appendChild(closeBtn);
+      container.appendChild(closeCard);
+
       // 0-1. Fullscreen Scoreboard Launcher
       const sbCard = document.createElement("div");
       sbCard.className = "card";
@@ -1942,11 +2281,7 @@
       lockBtn.className = "btn btn-ghost";
       lockBtn.textContent = "🔒 잠금";
       lockBtn.onclick = () => {
-        state.adminPin = "";
-        state.adminUnlocked = false;
-        sessionStorage.removeItem("admin_pin");
-        render({ force: true });
-        showToast("관리자 모드를 잠갔습니다.");
+        lockAdmin(true);
       };
       sbBtnWrap.appendChild(sbOpenBtn);
       sbBtnWrap.appendChild(lockBtn);
@@ -2565,6 +2900,7 @@
     function renderModalCriteria() {
       const wrap = $("modalCriteriaList");
       wrap.replaceChildren();
+      const scoringClosed = isScoringClosed();
 
       (state.public.criteria || []).forEach((c) => {
         const val = state.draftScores[c.id] ?? 0;
@@ -2591,9 +2927,11 @@
         range.min = "0";
         range.max = String(c.max_score);
         range.value = String(val);
+        range.disabled = scoringClosed;
 
         // -1/+1 버튼도 목록을 다시 그리지 않고 해당 항목의 슬라이더·점수만 갱신한다(포커스 유지).
         const applyValue = (nextVal) => {
+          if (isScoringClosed()) return;
           const v = Math.max(0, Math.min(Number(c.max_score), Number(nextVal)));
           state.draftScores[c.id] = v;
           range.value = String(v);
@@ -2605,6 +2943,7 @@
         minusBtn.type = "button";
         minusBtn.className = "btn btn-muted btn-sm";
         minusBtn.textContent = "-1";
+        minusBtn.disabled = scoringClosed;
         minusBtn.onclick = () => applyValue((state.draftScores[c.id] ?? 0) - 1);
 
         range.oninput = () => {
@@ -2617,6 +2956,7 @@
         plusBtn.type = "button";
         plusBtn.className = "btn btn-muted btn-sm";
         plusBtn.textContent = "+1";
+        plusBtn.disabled = scoringClosed;
         plusBtn.onclick = () => applyValue((state.draftScores[c.id] ?? 0) + 1);
 
         ctrls.appendChild(minusBtn);
@@ -2628,6 +2968,7 @@
       });
 
       updateModalTotal();
+      syncScoreModalLock();
     }
 
     function updateModalTotal() {
@@ -2636,6 +2977,13 @@
     }
 
     function openScoreboard() {
+      // 전체화면 스코어보드는 관리자 잠금 해제 중이거나 채점 마감(최종 순위 공개) 상태에서만 열 수 있다.
+      if (!isScoringClosed() && (!state.adminUnlocked || !state.admin)) {
+        state.activeTab = "rank";
+        render({ force: true });
+        showToast("관리자 비밀번호를 입력해야 전체화면 스코어보드를 열 수 있습니다.");
+        return;
+      }
       state.scoreboardOpen = true;
       renderScoreboard();
       $("scoreboardOverlay").classList.add("open");
@@ -2648,6 +2996,12 @@
     function closeScoreboard() {
       state.scoreboardOpen = false;
       $("scoreboardOverlay").classList.remove("open");
+      const sbGrid = $("sbGrid");
+      if (sbGrid) sbGrid.replaceChildren();
+      const sbControls = $("sbControls");
+      if (sbControls) sbControls.replaceChildren();
+      const closedBadge = $("sbClosedBadge");
+      if (closedBadge) closedBadge.style.display = "none";
       if (document.fullscreenElement && document.exitFullscreen) {
         document.exitFullscreen().catch(() => {});
       }
@@ -2655,7 +3009,14 @@
 
     function renderScoreboard() {
       if (!state.scoreboardOpen) return;
+      const closed = isScoringClosed();
+      if (!closed && (!state.adminUnlocked || !state.admin)) {
+        closeScoreboard();
+        return;
+      }
       const cfg = state.public.config;
+      const closedBadge = $("sbClosedBadge");
+      if (closedBadge) closedBadge.style.display = closed ? "block" : "none";
       const maxTotal = (Number(state.public.max_total) || 0) * (Number(cfg.judge_count) || 0);
       $("sbTitle").textContent = `${cfg.festival_title} · 실시간 스코어보드`;
       const activeJudges = (state.public.judges || []).filter((j) => j.occupied).length;
@@ -2705,7 +3066,7 @@
 
         const head = document.createElement("h3");
         head.className = "sb-grade-head";
-        const gTeams = teamsWithSumRanks(state.public.teams, g);
+        const gTeams = teamsWithSumRanks(displayTeams(), g);
 
         const hLeft = document.createElement("span");
         hLeft.textContent = `${g}학년 순위`;
@@ -2805,6 +3166,7 @@
 
       if (focusInfo) restoreFocus(focusInfo);
 
+      syncScoreModalLock();
       if (state.scoreboardOpen) renderScoreboard();
     }
 
@@ -2871,6 +3233,10 @@
     });
 
     $("saveScoreBtn").addEventListener("click", async () => {
+      if (isScoringClosed()) {
+        showToast("채점이 마감되어 점수를 수정할 수 없습니다.");
+        return;
+      }
       try {
         const data = await apiCall("api/score", "POST", {
           team_id: state.modalTeamId,

@@ -2,8 +2,9 @@
  * 산마루축제 장기자랑 채점표 — Vercel Serverless API (Upstash Redis)
  *
  * 기존 Google Apps Script(Code.gs) 백엔드와 같은 요청·응답 형식을 그대로 제공합니다.
- *   GET  /api?action=state&uid=...
+ *   GET  /api?action=state&uid=...   (공개 상태: 순위·집계 점수·채점 현황 미포함)
  *   POST /api  (JSON 본문: { action, user_id, admin_pin, ... })
+ *   POST /api  { action: "admin_state", admin_pin: "..." }  (관리자 전용 전체 상태)
  *
  * 외부 패키지 없이 Node.js 내장 fetch 로 Upstash Redis REST API 를 호출합니다.
  * 필요한 환경변수(둘 중 한 쌍, Vercel Upstash 연동이 주입):
@@ -205,12 +206,15 @@ function readConfig_(hash) {
   if (jc < 1) jc = 1;
   const mode = map["score_mode"] === "sum" ? "sum" : "average";
   const pin = (map["admin_pin"] === undefined || map["admin_pin"] === "") ? "1234" : String(map["admin_pin"]);
+  const closedRaw = String(map["scoring_closed"] === undefined ? "" : map["scoring_closed"]).trim().toLowerCase();
 
   return {
     festival_title: map["festival_title"] || "학교 축제 장기자랑",
     judge_count: jc,
     score_mode: mode,
-    admin_pin: pin
+    admin_pin: pin,
+    // 키가 없으면 기본값 false(채점 진행 중) — 기존 데이터 마이그레이션 불필요.
+    scoring_closed: closedRaw === "1" || closedRaw === "true"
   };
 }
 
@@ -316,7 +320,65 @@ function withMe_(raw, uid) {
   return data;
 }
 
+function withAdminMe_(raw, uid) {
+  const data = buildAdminState_(raw);
+  data.me = buildMeState_(raw, uid);
+  return data;
+}
+
+// 공개 상태: 순위·집계 점수·타 심사위원 점수·채점 현황을 일절 내려주지 않는다.
+// 단, 채점 마감(scoring_closed=true) 상태에서는 최종 순위·총점·평균·항목 평균을 공개하되
+// judge_progress/all_judges_complete 같은 내부 관리용 정보는 계속 관리자 전용으로 남긴다.
 function buildPublicState_(raw) {
+  const cfg = readConfig_(raw.config);
+  if (cfg.scoring_closed) {
+    const full = buildAdminState_(raw);
+    delete full.judge_progress;
+    delete full.all_judges_complete;
+    return full;
+  }
+  const judgeCount = cfg.judge_count;
+
+  const criteria = readCriteria_(raw.criteria);
+  let maxTotal = 0;
+  for (let i = 0; i < criteria.length; i++) maxTotal += criteria[i].max_score;
+
+  const teams = readTeams_(raw.teams).map(function (t) {
+    return {
+      id: t.id,
+      grade: t.grade,
+      team_name: t.team_name,
+      genre: t.genre,
+      title: t.title,
+      participants: t.participants,
+      perform_order: t.perform_order
+    };
+  });
+
+  const judges = readJudges_(raw.judges)
+    .filter(function (j) { return j.slot_no <= judgeCount; })
+    .sort(function (a, b) { return a.slot_no - b.slot_no; })
+    .map(function (j) {
+      return { slot_no: j.slot_no, judge_name: j.judge_name, occupied: j.user_id !== "" };
+    });
+
+  return {
+    ok: true,
+    config: {
+      festival_title: cfg.festival_title,
+      judge_count: cfg.judge_count,
+      score_mode: cfg.score_mode,
+      scoring_closed: false
+    },
+    max_total: maxTotal,
+    criteria: criteria,
+    teams: teams,
+    judges: judges
+  };
+}
+
+// 관리자 전용 전체 상태: 학년별 순위·총점/평균·항목 평균·채점 현황 포함.
+function buildAdminState_(raw) {
   const cfg = readConfig_(raw.config);
   const judgeCount = cfg.judge_count;
 
@@ -496,7 +558,8 @@ function buildPublicState_(raw) {
     config: {
       festival_title: cfg.festival_title,
       judge_count: cfg.judge_count,
-      score_mode: cfg.score_mode
+      score_mode: cfg.score_mode,
+      scoring_closed: cfg.scoring_closed
     },
     max_total: maxTotal,
     criteria: criteria,
@@ -636,6 +699,8 @@ async function judgeJoin_(uid, body) {
 
 async function judgeLeave_(uid) {
   const raw = await loadRaw_();
+  // 마감 상태에서는 점수 삭제를 동반하는 퇴장도 차단한다.
+  if (readConfig_(raw.config).scoring_closed) return scoringClosedError_();
   const judges = readJudges_(raw.judges);
   const mine = judges.filter(function (j) { return j.user_id === uid; });
   if (mine.length === 0) return withMe_(raw, uid);
@@ -693,6 +758,7 @@ async function submitScore_(uid, body) {
     ["HGETALL", KEYS.judges]
   ]);
   const cfg = readConfig_(parseHash_(results[0]));
+  if (cfg.scoring_closed) return scoringClosedError_();
   const judges = readJudges_(parseHash_(results[3]));
   let me = null;
   for (let i = 0; i < judges.length; i++) {
@@ -758,10 +824,40 @@ function denyAdmin_() {
   return { ok: false, error: "관리자 권한이 필요합니다." };
 }
 
+function denyAdmin403_() {
+  return { ok: false, error: "관리자 권한이 필요합니다.", _http_status: 403 };
+}
+
+function scoringClosedError_() {
+  return { ok: false, error: "채점이 마감되어 점수를 수정할 수 없습니다.", _http_status: 403 };
+}
+
+// 채점 마감/해제 (관리자 전용). closed: true → 마감·순위 공개, false → 수정 허용·순위 숨김.
+async function setScoringClosed_(pin, body, uid) {
+  const cfgHash = parseHash_(await redisCommand_(["HGETALL", KEYS.config]));
+  if (!isAdmin_(cfgHash, pin)) return denyAdmin403_();
+  const rawVal = typeof body.closed === "string" ? body.closed.trim().toLowerCase() : body.closed;
+  let closed = null;
+  if (rawVal === true || rawVal === 1 || rawVal === "1" || rawVal === "true") closed = true;
+  else if (rawVal === false || rawVal === 0 || rawVal === "0" || rawVal === "false") closed = false;
+  if (closed === null) return { ok: false, error: "마감 상태 값이 올바르지 않습니다." };
+  await redisCommand_(["HSET", KEYS.config, "scoring_closed", closed ? "1" : "0"]);
+  return withAdminMe_(await loadRaw_(), uid);
+}
+
 async function adminVerify_(pin) {
   const cfgHash = parseHash_(await redisCommand_(["HGETALL", KEYS.config]));
   if (!isAdmin_(cfgHash, pin)) return { ok: false, error: "관리자 비밀번호가 일치하지 않습니다." };
   return { ok: true };
+}
+
+// 관리자 전용 전체 상태 조회(POST 본문의 admin_pin 으로만 인증).
+// 비밀번호가 틀리거나 비어 있으면 어떤 집계·순위 데이터도 돌려주지 않는다.
+async function adminState_(pin, uid) {
+  if (!pin) return { ok: false, error: "관리자 비밀번호가 일치하지 않습니다.", _http_status: 403 };
+  const raw = await loadRaw_();
+  if (!isAdmin_(raw.config, pin)) return { ok: false, error: "관리자 비밀번호가 일치하지 않습니다.", _http_status: 403 };
+  return withAdminMe_(raw, uid);
 }
 
 async function adminSettings_(pin, body, uid) {
@@ -796,7 +892,7 @@ async function adminSettings_(pin, body, uid) {
     await redisCommand_(args);
   }
 
-  return withMe_(await loadRaw_(), uid);
+  return withAdminMe_(await loadRaw_(), uid);
 }
 
 async function adminCriteria_(pin, body, uid) {
@@ -807,6 +903,8 @@ async function adminCriteria_(pin, body, uid) {
   ]);
   const cfgHash = parseHash_(results[0]);
   if (!isAdmin_(cfgHash, pin)) return denyAdmin_();
+  // 마감 상태에서는 항목 삭제로 점수가 지워지는 변경을 막는다(수정하려면 마감 해제).
+  if (readConfig_(cfgHash).scoring_closed) return scoringClosedError_();
 
   const items = body.criteria;
   if (!items || typeof items.length !== "number" || items.length === 0) {
@@ -877,7 +975,7 @@ async function adminCriteria_(pin, body, uid) {
   }
 
   await redisPipeline_(cmds);
-  return withMe_(await loadRaw_(), uid);
+  return withAdminMe_(await loadRaw_(), uid);
 }
 
 async function adminSaveTeam_(pin, body, uid) {
@@ -940,7 +1038,7 @@ async function adminSaveTeam_(pin, body, uid) {
   }
 
   await redisCommand_(["HSET", KEYS.teams, String(target.id), JSON.stringify(target)]);
-  return withMe_(await loadRaw_(), uid);
+  return withAdminMe_(await loadRaw_(), uid);
 }
 
 async function adminDeleteTeam_(pin, body, uid) {
@@ -950,9 +1048,10 @@ async function adminDeleteTeam_(pin, body, uid) {
   ]);
   const cfgHash = parseHash_(results[0]);
   if (!isAdmin_(cfgHash, pin)) return denyAdmin_();
+  if (readConfig_(cfgHash).scoring_closed) return scoringClosedError_();
 
   const teamId = strictInt_(body.id);
-  if (teamId === null) return { ok: false, error: "삭제할 팀을 찾을 수 없습니다." };
+  if (teamId === null) return { ok: false, error: "삭제할 팀을 찾을 수 없습니다." }; 
 
   const cmds = [["HDEL", KEYS.teams, String(teamId)]];
 
@@ -968,7 +1067,7 @@ async function adminDeleteTeam_(pin, body, uid) {
   if (scoreFields.length > 0) cmds.push(["HDEL", KEYS.scores].concat(scoreFields));
 
   await redisPipeline_(cmds);
-  return withMe_(await loadRaw_(), uid);
+  return withAdminMe_(await loadRaw_(), uid);
 }
 
 async function adminReorderTeam_(pin, body, uid) {
@@ -1019,7 +1118,7 @@ async function adminReorderTeam_(pin, body, uid) {
     await redisCommand_(args);
   }
 
-  return withMe_(await loadRaw_(), uid);
+  return withAdminMe_(await loadRaw_(), uid);
 }
 
 async function adminResetJudge_(pin, body, uid) {
@@ -1030,6 +1129,7 @@ async function adminResetJudge_(pin, body, uid) {
   ]);
   const cfgHash = parseHash_(results[0]);
   if (!isAdmin_(cfgHash, pin)) return denyAdmin_();
+  if (readConfig_(cfgHash).scoring_closed) return scoringClosedError_();
 
   const slotRaw = body.slot_no;
   const isAll = String(slotRaw).toLowerCase() === "all";
@@ -1065,7 +1165,7 @@ async function adminResetJudge_(pin, body, uid) {
   }
 
   if (cmds.length > 0) await redisPipeline_(cmds);
-  return withMe_(await loadRaw_(), uid);
+  return withAdminMe_(await loadRaw_(), uid);
 }
 
 /* ================================ 숫자 · 시간 유틸 ================================ */
@@ -1143,6 +1243,10 @@ async function handleAction_(method, params, body) {
         return await judgeLeave_(uid);
       case "score":
         return await submitScore_(uid, body);
+      case "admin_state":
+        return await adminState_(pin, uid);
+      case "set_scoring_closed":
+        return await setScoringClosed_(pin, body, uid);
       case "admin/verify":
         return await adminVerify_(pin);
       case "admin/settings":
@@ -1180,9 +1284,9 @@ async function handler(req, res) {
     return;
   }
 
-  const send = function (obj) {
+  const send = function (obj, status) {
     try {
-      res.writeHead(200, headers);
+      res.writeHead(status || 200, headers);
       res.end(JSON.stringify(obj));
     } catch (e) {
       // 응답 중 오류는 무시
@@ -1205,7 +1309,12 @@ async function handler(req, res) {
     }
 
     const result = await handleAction_(method, params, body);
-    send(result);
+    let httpStatus = 200;
+    if (result && typeof result === "object" && Object.prototype.hasOwnProperty.call(result, "_http_status")) {
+      httpStatus = result._http_status;
+      delete result._http_status;
+    }
+    send(result, httpStatus);
   } catch (err) {
     try { console.error("[sanmaru-api] error:", err); } catch (e) {}
     send({ ok: false, error: "서버 처리 중 오류가 발생했습니다. (" + (err && err.message ? err.message : err) + ")" });
@@ -1222,6 +1331,11 @@ module.exports._internal = {
   SEED_TEAMS: SEED_TEAMS,
   handleAction_: handleAction_,
   buildPublicState_: buildPublicState_,
+  buildAdminState_: buildAdminState_,
+  withAdminMe_: withAdminMe_,
+  adminState_: adminState_,
+  setScoringClosed_: setScoringClosed_,
+  scoringClosedError_: scoringClosedError_,
   readConfig_: readConfig_,
   readCriteria_: readCriteria_,
   readTeams_: readTeams_,

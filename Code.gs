@@ -66,6 +66,10 @@ function handleRequest_(e, method) {
         return json_(buildPublicState_(ss));
       case "state":
         return json_(withMe_(ss, uid));
+      case "admin_state":
+        return json_(adminState_(ss, pin, uid));
+      case "set_scoring_closed":
+        return json_(setScoringClosed_(ss, pin, body, uid));
       case "judge/join":
         return json_(judgeJoin_(ss, uid, body));
       case "judge/leave":
@@ -228,12 +232,15 @@ function readConfig_(ss) {
   if (jc < 1) jc = 1;
   var mode = map["score_mode"] === "sum" ? "sum" : "average";
   var pin = (map["admin_pin"] === undefined || map["admin_pin"] === "") ? "1234" : String(map["admin_pin"]);
+  var closedRaw = String(map["scoring_closed"] === undefined ? "" : map["scoring_closed"]).trim().toLowerCase();
 
   return {
     festival_title: map["festival_title"] || "학교 축제 장기자랑",
     judge_count: jc,
     score_mode: mode,
-    admin_pin: pin
+    admin_pin: pin,
+    // 키가 없으면 기본값 false(채점 진행 중) — 기존 시트 마이그레이션 불필요.
+    scoring_closed: closedRaw === "1" || closedRaw === "true"
   };
 }
 
@@ -385,7 +392,67 @@ function withMe_(ss, uid) {
   return data;
 }
 
+function withAdminMe_(ss, uid) {
+  var data = buildAdminState_(ss);
+  data.me = buildMeState_(ss, uid);
+  return data;
+}
+
+// 공개 상태: 평소에는 순위·집계 점수·타 심사위원 점수·채점 현황을 일절 내려주지 않는다.
+// 단, 채점 마감(scoring_closed=true) 상태에서는 최종 순위·총점·평균·항목 평균을 공개하되
+// judge_progress/all_judges_complete 같은 내부 관리용 정보는 계속 관리자 전용으로 남긴다.
 function buildPublicState_(ss) {
+  var cfg = readConfig_(ss);
+  if (cfg.scoring_closed) {
+    var full = buildAdminState_(ss);
+    delete full.judge_progress;
+    delete full.all_judges_complete;
+    return full;
+  }
+  var judgeCount = cfg.judge_count;
+
+  var criteria = readCriteria_(ss);
+  var maxTotal = 0;
+  for (var i = 0; i < criteria.length; i++) {
+    maxTotal += criteria[i].max_score;
+  }
+
+  var teams = readTeams_(ss).map(function (t) {
+    return {
+      id: t.id,
+      grade: t.grade,
+      team_name: t.team_name,
+      genre: t.genre,
+      title: t.title,
+      participants: t.participants,
+      perform_order: t.perform_order
+    };
+  });
+
+  var judges = readJudges_(ss)
+    .filter(function (j) { return j.slot_no <= judgeCount; })
+    .sort(function (a, b) { return a.slot_no - b.slot_no; })
+    .map(function (j) {
+      return { slot_no: j.slot_no, judge_name: j.judge_name, occupied: j.user_id !== "" };
+    });
+
+  return {
+    ok: true,
+    config: {
+      festival_title: cfg.festival_title,
+      judge_count: cfg.judge_count,
+      score_mode: cfg.score_mode,
+      scoring_closed: false
+    },
+    max_total: maxTotal,
+    criteria: criteria,
+    teams: teams,
+    judges: judges
+  };
+}
+
+// 관리자 전용 전체 상태: 학년별 순위·총점/평균·항목 평균·채점 현황 포함.
+function buildAdminState_(ss) {
   var cfg = readConfig_(ss);
   var judgeCount = cfg.judge_count;
 
@@ -564,7 +631,8 @@ function buildPublicState_(ss) {
     config: {
       festival_title: cfg.festival_title,
       judge_count: cfg.judge_count,
-      score_mode: cfg.score_mode
+      score_mode: cfg.score_mode,
+      scoring_closed: cfg.scoring_closed
     },
     max_total: maxTotal,
     criteria: criteria,
@@ -691,6 +759,8 @@ function judgeLeave_(ss, uid) {
   if (!lock.tryLock(10000)) return { ok: false, error: BUSY_MESSAGE };
 
   try {
+    // 마감 상태에서는 점수 삭제를 동반하는 퇴장도 차단한다.
+    if (readConfig_(ss).scoring_closed) return scoringClosedError_();
     var judges = readJudges_(ss);
     var mine = judges.filter(function (j) { return j.user_id === uid; });
     if (mine.length === 0) return withMe_(ss, uid);
@@ -722,6 +792,7 @@ function submitScore_(ss, uid, body) {
 
   try {
     var cfg = readConfig_(ss);
+    if (cfg.scoring_closed) return scoringClosedError_();
     var judges = readJudges_(ss);
     var me = null;
     for (var i = 0; i < judges.length; i++) {
@@ -798,6 +869,37 @@ function adminVerify_(ss, pin) {
   return { ok: true };
 }
 
+function scoringClosedError_() {
+  return { ok: false, error: "채점이 마감되어 점수를 수정할 수 없습니다." };
+}
+
+// 관리자 전용 전체 상태 조회(POST 본문의 admin_pin 으로만 인증).
+// 비밀번호가 틀리거나 비어 있으면 어떤 집계·순위 데이터도 돌려주지 않는다.
+function adminState_(ss, pin, uid) {
+  if (!pin) return { ok: false, error: "관리자 비밀번호가 일치하지 않습니다." };
+  if (!isAdmin_(ss, pin)) return { ok: false, error: "관리자 비밀번호가 일치하지 않습니다." };
+  return withAdminMe_(ss, uid);
+}
+
+// 채점 마감/해제 (관리자 전용). closed: true → 마감·순위 공개, false → 수정 허용·순위 숨김.
+function setScoringClosed_(ss, pin, body, uid) {
+  if (!isAdmin_(ss, pin)) return denyAdmin_();
+  var rawVal = typeof body.closed === "string" ? body.closed.trim().toLowerCase() : body.closed;
+  var closed = null;
+  if (rawVal === true || rawVal === 1 || rawVal === "1" || rawVal === "true") closed = true;
+  else if (rawVal === false || rawVal === 0 || rawVal === "0" || rawVal === "false") closed = false;
+  if (closed === null) return { ok: false, error: "마감 상태 값이 올바르지 않습니다." };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: BUSY_MESSAGE };
+  try {
+    setConfig_(ss, "scoring_closed", closed ? "1" : "0");
+    return withAdminMe_(ss, uid);
+  } finally {
+    try { lock.releaseLock(); } catch (err) {}
+  }
+}
+
 function adminSettings_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
 
@@ -824,7 +926,7 @@ function adminSettings_(ss, pin, body, uid) {
     var newPin = String(body.new_pin || "").trim();
     if (newPin) setConfig_(ss, "admin_pin", newPin);
 
-    return withMe_(ss, uid);
+    return withAdminMe_(ss, uid);
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
@@ -832,6 +934,8 @@ function adminSettings_(ss, pin, body, uid) {
 
 function adminCriteria_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
+  // 마감 상태에서는 항목 삭제로 점수가 지워지는 변경을 막는다(수정하려면 마감 해제).
+  if (readConfig_(ss).scoring_closed) return scoringClosedError_();
 
   var items = body.criteria;
   if (!items || typeof items.length !== "number" || items.length === 0) {
@@ -886,7 +990,7 @@ function adminCriteria_(ss, pin, body, uid) {
       writeScores_(ss, readScores_(ss).filter(function (s) { return !removed[s.criterion_id]; }));
     }
 
-    return withMe_(ss, uid);
+    return withAdminMe_(ss, uid);
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
@@ -950,7 +1054,7 @@ function adminSaveTeam_(ss, pin, body, uid) {
     }
 
     writeTeams_(ss, teams);
-    return withMe_(ss, uid);
+    return withAdminMe_(ss, uid);
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
@@ -958,6 +1062,7 @@ function adminSaveTeam_(ss, pin, body, uid) {
 
 function adminDeleteTeam_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
+  if (readConfig_(ss).scoring_closed) return scoringClosedError_();
 
   var teamId = strictInt_(body.id);
   if (teamId === null) return { ok: false, error: "삭제할 팀을 찾을 수 없습니다." };
@@ -969,7 +1074,7 @@ function adminDeleteTeam_(ss, pin, body, uid) {
     writeTeams_(ss, readTeams_(ss).filter(function (t) { return t.id !== teamId; }));
     // 팀 삭제 시 그 팀의 점수도 함께 삭제 (원본 앱의 ON DELETE CASCADE 와 동일)
     writeScores_(ss, readScores_(ss).filter(function (s) { return s.team_id !== teamId; }));
-    return withMe_(ss, uid);
+    return withAdminMe_(ss, uid);
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
@@ -1020,7 +1125,7 @@ function adminReorderTeam_(ss, pin, body, uid) {
       writeTeams_(ss, teams);
     }
 
-    return withMe_(ss, uid);
+    return withAdminMe_(ss, uid);
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
@@ -1028,6 +1133,7 @@ function adminReorderTeam_(ss, pin, body, uid) {
 
 function adminResetJudge_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
+  if (readConfig_(ss).scoring_closed) return scoringClosedError_();
 
   var slotRaw = body.slot_no;
   var isAll = String(slotRaw).toLowerCase() === "all";
@@ -1045,7 +1151,7 @@ function adminResetJudge_(ss, pin, body, uid) {
       writeJudges_(ss, readJudges_(ss).filter(function (j) { return j.slot_no !== slotInt; }));
       writeScores_(ss, readScores_(ss).filter(function (s) { return s.judge_slot !== slotInt; }));
     }
-    return withMe_(ss, uid);
+    return withAdminMe_(ss, uid);
   } finally {
     try { lock.releaseLock(); } catch (err) {}
   }
