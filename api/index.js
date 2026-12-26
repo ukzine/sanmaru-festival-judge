@@ -603,6 +603,9 @@ function buildMeState_(raw, uid) {
 
 /* ================================ 심사위원 ================================ */
 
+const JUDGE_LEAVE_BLOCKED_MESSAGE = "채점 마감 전에는 직접 퇴장할 수 없습니다. 자리 변경은 관리자에게 요청해 주세요.";
+const JUDGE_JOIN_CLOSED_MESSAGE = "채점이 마감되어 새로 입장할 수 없습니다. 관리자에게 문의해 주세요.";
+
 async function judgeJoin_(uid, body) {
   const judgeName = String(body.judge_name || "").trim();
   const requestedSlot = body.slot_no;
@@ -617,6 +620,12 @@ async function judgeJoin_(uid, body) {
   const cfg = readConfig_(parseHash_(results[0]));
   const judgeCount = cfg.judge_count;
   const judges = readJudges_(parseHash_(results[1]));
+
+  // 채점 마감 후에는 빈 슬롯이 생겨도 새로 입장할 수 없다.
+  // (퇴장한 심사위원의 점수가 남아 있는 슬롯을 다른 사람이 물려받지 못하게 보호)
+  if (cfg.scoring_closed) {
+    return { ok: false, error: JUDGE_JOIN_CLOSED_MESSAGE, _http_status: 403 };
+  }
 
   let existing = null;
   for (let i = 0; i < judges.length; i++) {
@@ -699,45 +708,28 @@ async function judgeJoin_(uid, body) {
 
 async function judgeLeave_(uid) {
   const raw = await loadRaw_();
-  // 마감 상태에서는 점수 삭제를 동반하는 퇴장도 차단한다.
-  if (readConfig_(raw.config).scoring_closed) return scoringClosedError_();
+
+  // 채점 마감 전에는 심사위원이 스스로 퇴장할 수 없다(자리 변경은 관리자가 처리).
+  if (!readConfig_(raw.config).scoring_closed) {
+    return { ok: false, error: JUDGE_LEAVE_BLOCKED_MESSAGE, _http_status: 403 };
+  }
+
   const judges = readJudges_(raw.judges);
   const mine = judges.filter(function (j) { return j.user_id === uid; });
   if (mine.length === 0) return withMe_(raw, uid);
 
-  const slots = {};
-  for (let i = 0; i < mine.length; i++) slots[mine[i].slot_no] = true;
-
-  const cmds = [];
-
-  // 이 사용자 소유의 심사위원 필드 삭제
+  // 마감 후 퇴장은 심사위원 자리 점유(judges)만 해제하고,
+  // 입력한 점수(scores)는 그대로 보존한다.
   const judgeFields = [];
   const judgeHash = parseHash_(raw.judges);
   for (const field of Object.keys(judgeHash)) {
     let row = null;
     try { row = JSON.parse(judgeHash[field]); } catch (e) { row = null; }
     if (!row || typeof row !== "object") continue;
-    if (String(row.user_id || "").trim() === uid) {
-      judgeFields.push(String(field));
-      const sn = int_(row.slot_no, 0);
-      if (sn > 0) slots[sn] = true;
-    }
+    if (String(row.user_id || "").trim() === uid) judgeFields.push(String(field));
   }
-  if (judgeFields.length > 0) cmds.push(["HDEL", KEYS.judges].concat(judgeFields));
 
-  // 그 자리(슬롯)의 점수 필드 삭제
-  const scoreFields = [];
-  const scoreHash = parseHash_(raw.scores);
-  for (const field of Object.keys(scoreHash)) {
-    let row = null;
-    try { row = JSON.parse(scoreHash[field]); } catch (e) { row = null; }
-    let slot = (row && typeof row === "object") ? int_(row.judge_slot, 0) : 0;
-    if (!slot) slot = int_(String(field).split(":")[1], 0);
-    if (slots[slot]) scoreFields.push(String(field));
-  }
-  if (scoreFields.length > 0) cmds.push(["HDEL", KEYS.scores].concat(scoreFields));
-
-  if (cmds.length > 0) await redisPipeline_(cmds);
+  if (judgeFields.length > 0) await redisCommand_(["HDEL", KEYS.judges].concat(judgeFields));
   return withMe_(await loadRaw_(), uid);
 }
 

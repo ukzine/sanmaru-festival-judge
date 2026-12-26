@@ -676,6 +676,9 @@ function buildMeState_(ss, uid) {
 
 /* ================================ 심사위원 ================================ */
 
+var JUDGE_LEAVE_BLOCKED_MESSAGE = "채점 마감 전에는 직접 퇴장할 수 없습니다. 자리 변경은 관리자에게 요청해 주세요.";
+var JUDGE_JOIN_CLOSED_MESSAGE = "채점이 마감되어 새로 입장할 수 없습니다. 관리자에게 문의해 주세요.";
+
 function judgeJoin_(ss, uid, body) {
   var judgeName = String(body.judge_name || "").trim();
   var requestedSlot = body.slot_no;
@@ -690,6 +693,12 @@ function judgeJoin_(ss, uid, body) {
     var cfg = readConfig_(ss);
     var judgeCount = cfg.judge_count;
     var judges = readJudges_(ss);
+
+    // 채점 마감 후에는 빈 슬롯이 생겨도 새로 입장할 수 없다.
+    // (퇴장한 심사위원의 점수가 남아 있는 슬롯을 다른 사람이 물려받지 못하게 보호)
+    if (cfg.scoring_closed) {
+      return { ok: false, error: JUDGE_JOIN_CLOSED_MESSAGE };
+    }
 
     var existing = null;
     for (var i = 0; i < judges.length; i++) {
@@ -759,17 +768,18 @@ function judgeLeave_(ss, uid) {
   if (!lock.tryLock(10000)) return { ok: false, error: BUSY_MESSAGE };
 
   try {
-    // 마감 상태에서는 점수 삭제를 동반하는 퇴장도 차단한다.
-    if (readConfig_(ss).scoring_closed) return scoringClosedError_();
+    // 채점 마감 전에는 심사위원이 스스로 퇴장할 수 없다(자리 변경은 관리자가 처리).
+    if (!readConfig_(ss).scoring_closed) {
+      return { ok: false, error: JUDGE_LEAVE_BLOCKED_MESSAGE };
+    }
+
     var judges = readJudges_(ss);
     var mine = judges.filter(function (j) { return j.user_id === uid; });
     if (mine.length === 0) return withMe_(ss, uid);
 
-    var slots = {};
-    for (var i = 0; i < mine.length; i++) slots[mine[i].slot_no] = true;
-
+    // 마감 후 퇴장은 심사위원 자리 점유(judges 시트)만 해제하고,
+    // 입력한 점수(scores 시트)는 그대로 보존한다.
     writeJudges_(ss, judges.filter(function (j) { return j.user_id !== uid; }));
-    writeScores_(ss, readScores_(ss).filter(function (s) { return !slots[s.judge_slot]; }));
 
     return withMe_(ss, uid);
   } finally {
