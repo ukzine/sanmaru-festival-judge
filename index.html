@@ -883,6 +883,487 @@
       font-size: 14px;
       line-height: 1.5;
     }
+
+    /* ===== 결과발표(시상식) 오버레이 ===== */
+    .awards-overlay {
+      --aw-accent: #cbd5e1;
+      --aw-accent-2: #7dd3fc;
+      --aw-glow: rgba(125, 211, 252, 0.32);
+      --aw-card-bg: linear-gradient(160deg, rgba(148, 163, 184, 0.28), rgba(56, 189, 248, 0.13));
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      flex-direction: column;
+      padding: 10px 20px calc(14px + env(safe-area-inset-bottom));
+      background:
+        radial-gradient(circle at 50% 34%, rgba(37, 62, 110, 0.55) 0%, rgba(8, 12, 24, 0) 58%),
+        linear-gradient(165deg, #0c1324 0%, #070b14 55%, #0a1020 100%);
+      color: #f8fafc;
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .awards-overlay.open { display: flex; }
+    .awards-overlay[data-award="grand"] {
+      --aw-accent: #fbbf24;
+      --aw-accent-2: #fde68a;
+      --aw-glow: rgba(251, 191, 36, 0.4);
+      --aw-card-bg: linear-gradient(160deg, rgba(251, 191, 36, 0.3), rgba(217, 119, 6, 0.12));
+    }
+    .awards-overlay::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      width: 96vmax;
+      height: 96vmax;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, var(--aw-glow) 0%, transparent 58%);
+      opacity: 0.55;
+      pointer-events: none;
+      transition: background 0.35s ease;
+    }
+    .aw-topbar {
+      position: relative;
+      z-index: 6;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      flex-shrink: 0;
+      cursor: default;
+      opacity: 0.55;
+      transition: opacity 0.2s ease;
+    }
+    .aw-topbar:hover,
+    .aw-topbar:focus-within { opacity: 1; }
+    .aw-seg {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .aw-ctl {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .aw-ctl:hover { background: rgba(255, 255, 255, 0.2); }
+    .aw-ctl.active {
+      background: var(--aw-accent);
+      border-color: var(--aw-accent);
+      color: #0b1120;
+    }
+    .aw-ctl:disabled { opacity: 0.35; cursor: default; }
+    .aw-seg .aw-ctl { border-color: transparent; background: transparent; }
+    .aw-seg .aw-ctl.active { background: var(--aw-accent); color: #0b1120; }
+
+    .aw-head {
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+      text-align: center;
+      padding: 2px 0 0;
+    }
+    .aw-title {
+      margin: 0;
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-weight: 400;
+      font-size: clamp(40px, 6.2vw, 86px);
+      line-height: 1.05;
+      letter-spacing: -0.01em;
+      color: var(--aw-accent);
+      text-shadow: 0 0 28px var(--aw-glow), 0 4px 0 rgba(0, 0, 0, 0.3);
+    }
+    .aw-sub {
+      margin-top: 2px;
+      font-size: clamp(12px, 1.4vw, 17px);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: rgba(248, 250, 252, 0.7);
+    }
+
+    .aw-body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-height: 0;
+      margin-top: 6px;
+    }
+    .aw-slots {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: 100%;
+      gap: clamp(10px, 2vw, 30px);
+      padding: 0 clamp(2px, 1.5vw, 22px);
+    }
+    .aw-slot {
+      align-self: center;
+      height: 76%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: clamp(10px, 1.8vw, 24px);
+      border-radius: clamp(16px, 2vw, 28px);
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.025);
+      text-align: center;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .aw-slot.seated {
+      border: 1px solid var(--aw-accent);
+      background: var(--aw-card-bg);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.4), 0 0 38px var(--aw-glow);
+    }
+    .aw-slots.final .aw-slot {
+      height: 86%;
+      box-shadow: 0 18px 54px rgba(0, 0, 0, 0.45), 0 0 52px var(--aw-glow);
+    }
+    .aw-slot-grade {
+      font-size: clamp(13px, 1.5vw, 20px);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--aw-accent-2);
+      padding: 2px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .aw-slot:not(.seated) .aw-slot-grade {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-weight: 400;
+      font-size: clamp(20px, 2.6vw, 38px);
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.2);
+      letter-spacing: 0.02em;
+    }
+    .aw-slot .aw-winner-names { justify-content: center; }
+    .aw-slot .aw-winner-name {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: clamp(24px, 3.1vw, 50px);
+      line-height: 1.14;
+      color: #fff;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+      overflow-wrap: anywhere;
+    }
+    .aw-slot .aw-dot { font-size: clamp(18px, 2.2vw, 34px); color: var(--aw-accent-2); }
+    .aw-slot .aw-winner-title {
+      font-size: clamp(13px, 1.3vw, 20px);
+      font-weight: 600;
+      color: rgba(248, 250, 252, 0.78);
+      overflow-wrap: anywhere;
+    }
+    .aw-slot .aw-winner-score {
+      font-size: clamp(12px, 1.15vw, 17px);
+      font-weight: 800;
+      color: var(--aw-accent-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .aw-slot .aw-badge {
+      font-size: clamp(11px, 1vw, 15px);
+      padding: 2px 10px;
+    }
+    .aw-slot-empty {
+      font-size: clamp(15px, 1.8vw, 26px);
+      font-weight: 800;
+      color: rgba(248, 250, 252, 0.6);
+    }
+
+    .aw-spotlight {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      width: min(38vw, 620px);
+      min-height: min(52vh, 480px);
+      max-height: 94%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 1vw, 14px);
+      padding: clamp(18px, 2.8vw, 40px) clamp(14px, 2.6vw, 34px);
+      border-radius: clamp(20px, 2.4vw, 32px);
+      border: 2px solid var(--aw-accent);
+      background: rgba(8, 12, 24, 0.78);
+      box-shadow: 0 26px 72px rgba(0, 0, 0, 0.58), 0 0 64px var(--aw-glow);
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+      text-align: center;
+      overflow: hidden;
+    }
+    .awards-overlay[data-phase="done"] .aw-spotlight { display: none; }
+
+    .aw-grade-chip {
+      font-size: clamp(14px, 1.7vw, 24px);
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--aw-accent-2);
+      padding: 4px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--aw-accent);
+    }
+    .aw-kicker {
+      font-size: clamp(13px, 1.5vw, 20px);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--aw-accent-2);
+      animation: aw-blink 0.9s ease-in-out infinite alternate;
+    }
+    .aw-spin-name {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-weight: 400;
+      font-size: clamp(38px, 6.4vw, 104px);
+      line-height: 1.1;
+      color: #fff;
+      text-shadow: 0 0 34px var(--aw-glow);
+      overflow-wrap: anywhere;
+      word-break: keep-all;
+      max-width: 100%;
+    }
+    .aw-spin-title {
+      font-size: clamp(14px, 1.7vw, 24px);
+      font-weight: 600;
+      color: rgba(248, 250, 252, 0.72);
+      min-height: 1.4em;
+      overflow-wrap: anywhere;
+    }
+    .aw-spin-caption {
+      margin-top: 4px;
+      font-size: clamp(12px, 1.3vw, 17px);
+      font-weight: 700;
+      color: rgba(248, 250, 252, 0.55);
+    }
+    .aw-empty-big {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: clamp(30px, 4.4vw, 62px);
+      color: rgba(248, 250, 252, 0.82);
+      line-height: 1.15;
+    }
+
+    .aw-winner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(4px, 0.8vw, 10px);
+      max-width: 100%;
+    }
+    .aw-badge {
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: clamp(12px, 1.2vw, 18px);
+      font-weight: 800;
+      background: var(--aw-accent);
+      color: #0b1120;
+      white-space: nowrap;
+    }
+    .aw-winner-names {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: center;
+      gap: 4px 10px;
+      max-width: 100%;
+    }
+    .aw-reveal .aw-winner-names .aw-winner-name {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: clamp(34px, 5.2vw, 86px);
+      line-height: 1.1;
+      color: #fff;
+      text-shadow: 0 0 34px var(--aw-glow), 0 3px 0 rgba(0, 0, 0, 0.3);
+      overflow-wrap: anywhere;
+      word-break: keep-all;
+    }
+    .aw-reveal .aw-winner.joint .aw-winner-names .aw-winner-name {
+      font-size: clamp(28px, 4.1vw, 68px);
+    }
+    .aw-reveal .aw-dot {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: clamp(24px, 3.4vw, 56px);
+      color: var(--aw-accent-2);
+    }
+    .aw-winner-metas {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .aw-reveal .aw-winner-title {
+      font-size: clamp(15px, 1.8vw, 26px);
+      font-weight: 700;
+      color: rgba(248, 250, 252, 0.82);
+      overflow-wrap: anywhere;
+    }
+    .aw-winner-scores {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin-top: 4px;
+    }
+    .aw-reveal .aw-winner-score {
+      font-size: clamp(14px, 1.7vw, 24px);
+      font-weight: 800;
+      color: var(--aw-accent-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .aw-idle-kicker {
+      font-size: clamp(14px, 1.6vw, 22px);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--aw-accent-2);
+    }
+    .aw-idle-main {
+      font-family: "Do Hyeon", "Pretendard", sans-serif;
+      font-size: clamp(22px, 2.8vw, 42px);
+      line-height: 1.35;
+      color: #fff;
+    }
+    .aw-idle-sub {
+      font-size: clamp(16px, 2vw, 30px);
+      font-weight: 800;
+      color: var(--aw-accent);
+    }
+
+    .aw-confetti {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .aw-confetti-piece {
+      position: absolute;
+      top: -26px;
+      border-radius: 2px;
+      opacity: 0;
+      animation-name: aw-fall;
+      animation-timing-function: linear;
+      animation-fill-mode: forwards;
+    }
+
+    .aw-hint {
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+      text-align: center;
+      padding-top: 6px;
+      font-size: clamp(12px, 1.25vw, 16px);
+      font-weight: 700;
+      color: rgba(248, 250, 252, 0.6);
+      letter-spacing: 0.01em;
+    }
+    .awards-overlay[data-phase="done"] .aw-hint { color: var(--aw-accent-2); }
+
+    .aw-pop { animation: aw-pop 0.58s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+    .aw-slot.just-seated[data-grade="1"] { animation: aw-seat-in-left 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+    .aw-slot.just-seated[data-grade="2"] { animation: aw-seat-in-center 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+    .aw-slot.just-seated[data-grade="3"] { animation: aw-seat-in-right 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+
+    @keyframes aw-fall {
+      0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
+      100% { transform: translate3d(0, 108vh, 0) rotate(680deg); opacity: 0.85; }
+    }
+    @keyframes aw-blink {
+      0% { opacity: 0.45; }
+      100% { opacity: 1; }
+    }
+    @keyframes aw-pop {
+      0% { transform: scale(0.55); opacity: 0; filter: blur(5px); }
+      55% { transform: scale(1.12); opacity: 1; filter: blur(0); }
+      78% { transform: scale(0.97); }
+      100% { transform: scale(1); }
+    }
+    @keyframes aw-seat-in-left {
+      0% { opacity: 0; transform: translateX(34vw) scale(1.45); }
+      55% { opacity: 1; }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes aw-seat-in-center {
+      0% { opacity: 0; transform: scale(1.45); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes aw-seat-in-right {
+      0% { opacity: 0; transform: translateX(-34vw) scale(1.45); }
+      55% { opacity: 1; }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .aw-pop, .aw-slot.just-seated[data-grade], .aw-kicker { animation: none; }
+      .aw-confetti-piece { display: none; }
+    }
+
+    @media (max-width: 720px) {
+      .awards-overlay { padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
+      .aw-topbar { justify-content: center; opacity: 0.9; gap: 4px; }
+      .aw-ctl { padding: 4px 8px; font-size: 11px; }
+      .aw-title { font-size: clamp(34px, 11.5vw, 52px); }
+      .aw-sub { font-size: 12px; }
+      .aw-body { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+      .aw-spotlight {
+        position: static;
+        order: 1;
+        transform: none;
+        width: 100%;
+        flex: 1;
+        min-height: 0;
+        max-height: none;
+        padding: 16px 12px;
+        border-radius: 20px;
+      }
+      .aw-slots {
+        position: static;
+        order: 2;
+        flex: 0 0 auto;
+        height: clamp(104px, 22vh, 148px);
+        gap: 6px;
+        padding: 0;
+      }
+      .aw-slots.final { flex: 1 1 auto; height: auto; }
+      .aw-slot { height: 100%; padding: 8px 5px; border-radius: 14px; gap: 3px; }
+      .aw-slot:not(.seated) .aw-slot-grade { font-size: 15px; }
+      .aw-slot-grade { font-size: 11px; padding: 1px 7px; }
+      .aw-slot .aw-winner-name { font-size: clamp(13px, 4vw, 20px); }
+      .aw-slot .aw-dot { font-size: 12px; }
+      .aw-slot .aw-winner-title { font-size: 11px; line-height: 1.25; }
+      .aw-slot .aw-winner-score { font-size: 10px; }
+      .aw-slot .aw-badge { font-size: 10px; padding: 1px 6px; }
+      .aw-slot-empty { font-size: 12px; }
+      .aw-slots.final .aw-slot .aw-winner-name { font-size: clamp(17px, 5.6vw, 26px); }
+      .aw-slots.final .aw-slot .aw-winner-title { font-size: 12px; }
+      .aw-spin-name { font-size: clamp(36px, 12vw, 58px); }
+      .aw-reveal .aw-winner-names .aw-winner-name { font-size: clamp(28px, 9vw, 44px); }
+      .aw-reveal .aw-winner.joint .aw-winner-names .aw-winner-name { font-size: clamp(22px, 7vw, 34px); }
+      .aw-hint { font-size: 11px; padding-top: 4px; }
+      .aw-idle-main { font-size: 22px; }
+    }
   </style>
 </head>
 <body>
@@ -939,6 +1420,31 @@
       <div class="sb-controls" id="sbControls"></div>
     </div>
     <div class="sb-grid" id="sbGrid"></div>
+  </div>
+
+  <!-- Awards Ceremony Overlay (관리자 전용 결과발표 · 시상식) -->
+  <div class="awards-overlay" id="awardsOverlay" aria-hidden="true" data-award="runner" data-phase="idle">
+    <div class="aw-topbar" id="awControls">
+      <div class="aw-seg" role="group" aria-label="상 선택">
+        <button type="button" class="aw-ctl aw-award-btn" id="awAwardRunner" data-award="runner" aria-pressed="true">우수상</button>
+        <button type="button" class="aw-ctl aw-award-btn" id="awAwardGrand" data-award="grand" aria-pressed="false">최우수상</button>
+      </div>
+      <button type="button" class="aw-ctl" id="awScoreToggle" aria-pressed="false">점수 표시</button>
+      <button type="button" class="aw-ctl" id="awPrevBtn" disabled>← 이전</button>
+      <button type="button" class="aw-ctl" id="awResetBtn">처음부터</button>
+      <button type="button" class="aw-ctl" id="awFullBtn">전체화면</button>
+      <button type="button" class="aw-ctl" id="awCloseBtn">✕ 닫기</button>
+    </div>
+    <div class="aw-head">
+      <h2 class="aw-title" id="awTitle">우수상</h2>
+      <div class="aw-sub" id="awSub"></div>
+    </div>
+    <div class="aw-body" id="awBody">
+      <div class="aw-slots" id="awSlots"></div>
+      <div class="aw-spotlight" id="awSpotlight"></div>
+      <div class="aw-confetti" id="awConfetti" aria-hidden="true"></div>
+    </div>
+    <div class="aw-hint" id="awHint"></div>
   </div>
 
   <!-- Server Setup Modal (처음 한 번만 설정) -->
@@ -1085,6 +1591,12 @@
       viewOnly: false,
       scoreboardOpen: false,
       scoreboardGrade: "all",
+      // 결과발표(시상식) 오버레이 상태 — 5초 폴링 render()와 분리해 진행 단계를 유지한다.
+      awardsOpen: false,
+      awardsAward: "runner", // "runner"(우수상) | "grand"(최우수상)
+      awardsStep: 0, // 0 idle · 1 spin1 · 2 reveal1 · 3 spin2 · 4 reveal2 · 5 spin3 · 6 reveal3 · 7 done
+      awardsShowScores: false,
+      awardsTeams: null, // 시상식 시작 시점의 관리자 팀 스냅샷(발표 중 점수 변경으로 결과가 흔들리지 않게)
       criteriaDraft: null,
       criteriaDirty: false
     };
@@ -1215,6 +1727,11 @@
       state.adminLegacy = false;
       try { sessionStorage.removeItem("admin_pin"); } catch (e) {}
       if (state.scoreboardOpen) closeScoreboard();
+      if (state.awardsOpen) closeAwardsCeremony();
+      state.awardsTeams = null;
+      state.awardsStep = 0;
+      state.awardsAward = "runner";
+      state.awardsShowScores = false;
       const sbGrid = $("sbGrid");
       if (sbGrid) sbGrid.replaceChildren();
       const sbControls = $("sbControls");
@@ -2315,6 +2832,35 @@
       sbCard.appendChild(sbBtnWrap);
       container.appendChild(sbCard);
 
+      // 0-1b. Awards Ceremony Launcher (관리자 전용 결과발표/시상식)
+      const awCard = document.createElement("div");
+      awCard.className = "card";
+      awCard.id = "awardsLauncherCard";
+      awCard.style.display = "flex";
+      awCard.style.justifyContent = "space-between";
+      awCard.style.alignItems = "center";
+      awCard.style.gap = "12px";
+      awCard.style.flexWrap = "wrap";
+      const awInfo = document.createElement("div");
+      const awTitle = document.createElement("div");
+      awTitle.style.fontWeight = "800";
+      awTitle.style.fontSize = "16px";
+      awTitle.textContent = "🎉 결과발표 (시상식) 화면";
+      const awDesc = document.createElement("div");
+      awDesc.className = "muted-note";
+      awDesc.textContent = "학년별 우수상·최우수상 수상 학급을 무대에서 순서대로 발표합니다. (관리자 전용)";
+      awInfo.appendChild(awTitle);
+      awInfo.appendChild(awDesc);
+      const awOpenBtn = document.createElement("button");
+      awOpenBtn.type = "button";
+      awOpenBtn.id = "openAwardsBtn";
+      awOpenBtn.className = "btn btn-dark";
+      awOpenBtn.textContent = "결과발표 화면 열기";
+      awOpenBtn.onclick = () => openAwardsCeremony();
+      awCard.appendChild(awInfo);
+      awCard.appendChild(awOpenBtn);
+      container.appendChild(awCard);
+
       // 1. Tournament Settings
       const setCard = document.createElement("div");
       setCard.className = "card";
@@ -3002,6 +3548,434 @@
       $("modalTotalScore").textContent = `${sum} / ${state.public.max_total}점`;
     }
 
+    /* ================= 결과발표(시상식) 오버레이 =================
+       진행 단계(0~7):
+         0 idle            → 안내 문구
+         1 spinning 1학년   → 1학년 학급 룰렛
+         2 revealed 1학년   → 1학년 수상 학급 공개
+         3 spinning 2학년   → 1학년 왼쪽 배경 안착 + 2학년 룰렛
+         4 revealed 2학년   → 2학년 수상 학급 공개
+         5 spinning 3학년   → 2학년 가운데 배경 안착 + 3학년 룰렛
+         6 revealed 3학년   → 3학년 수상 학급 공개
+         7 done            → 3학년 오른쪽 배경 안착 · 1·2·3학년 나란히 마무리
+       수상 기준: 각 학년 순위 그룹에서 최우수상 = 1위 그룹, 우수상 = 다음 순위 그룹.
+       1위가 공동 수상이라 다음 순위가 3위 등으로 건너뛰면 그 그룹을 우수상으로 보고
+       '1위 공동 수상 후 차순위' 배지를 함께 표시한다. 같은 순위에 2팀 이상이면 공동 수상. */
+    function awardsMeta(award) {
+      if (award === "grand") return { key: "grand", label: "최우수상" };
+      return { key: "runner", label: "우수상" };
+    }
+
+    function awardsEl(tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined && text !== null) el.textContent = String(text);
+      return el;
+    }
+
+    // 관리자 순위 데이터(state.admin.teams)의 rank 를 우선 사용하고,
+    // rank 가 실려 오지 않으면 총점 합계 기준(teamsWithSumRanks)으로 같은 규칙을 계산한다.
+    function awardsRankedTeams(teams, grade) {
+      const gradeTeams = (teams || []).filter((t) => t && Number(t.grade) === Number(grade));
+      const hasServerRank = gradeTeams.some((t) => Number(t.rank) > 0);
+      if (hasServerRank) {
+        return gradeTeams.map((t) => Object.assign({}, t, {
+          rank: Number(t.rank) > 0 ? Number(t.rank) : null
+        }));
+      }
+      return teamsWithSumRanks(teams, grade).map((t) => Object.assign({}, t, {
+        rank: Number(t.rank) > 0 ? Number(t.rank) : null
+      }));
+    }
+
+    function computeAwardsWinners(teams, award, grade) {
+      const ranked = awardsRankedTeams(teams, grade);
+      const scored = ranked.filter((t) => t.rank !== null && t.rank !== undefined);
+      scored.sort((a, b) => (a.rank - b.rank) || (Number(a.perform_order) - Number(b.perform_order)));
+      if (scored.length === 0) {
+        return { grade: grade, teams: [], rank: null, joint: false, badge: "", empty: true, emptyText: "채점 결과 없음" };
+      }
+      const topRank = scored[0].rank;
+      if (award === "grand") {
+        const winners = scored.filter((t) => t.rank === topRank);
+        return {
+          grade: grade,
+          teams: winners,
+          rank: topRank,
+          joint: winners.length > 1,
+          badge: winners.length > 1 ? "공동 수상" : "",
+          empty: false,
+          emptyText: ""
+        };
+      }
+      const next = scored.find((t) => t.rank > topRank);
+      if (!next) {
+        return { grade: grade, teams: [], rank: null, joint: false, badge: "", empty: true, emptyText: "우수상 수상 학급 없음" };
+      }
+      const winners = scored.filter((t) => t.rank === next.rank);
+      const badges = [];
+      if (winners.length > 1) badges.push("공동 수상");
+      if (next.rank > topRank + 1) badges.push("1위 공동 수상 후 차순위");
+      return {
+        grade: grade,
+        teams: winners,
+        rank: next.rank,
+        joint: winners.length > 1,
+        badge: badges.join(" · "),
+        empty: false,
+        emptyText: ""
+      };
+    }
+
+    function awardsScoreText(team) {
+      if (!team) return "";
+      const hasScore = Number(team.scored_judges) > 0 || team.sum_score !== undefined || team.total_sum !== undefined;
+      if (!hasScore) return "";
+      return `총점 ${formatSumScore(team)}점 · 평균 ${formatAvgScore(team)}점`;
+    }
+
+    function buildAwardsWinnerBlock(w) {
+      const wrap = awardsEl("div", "aw-winner" + (w.joint ? " joint" : ""));
+      if (w.badge) wrap.appendChild(awardsEl("div", "aw-badge", w.badge));
+      const names = awardsEl("div", "aw-winner-names");
+      w.teams.forEach((t, i) => {
+        if (i > 0) names.appendChild(awardsEl("span", "aw-dot", "·"));
+        names.appendChild(awardsEl("span", "aw-winner-name", t.team_name || ""));
+      });
+      wrap.appendChild(names);
+      const metas = awardsEl("div", "aw-winner-metas");
+      w.teams.forEach((t) => {
+        if (t.title) metas.appendChild(awardsEl("div", "aw-winner-title", t.title));
+      });
+      if (metas.children.length > 0) wrap.appendChild(metas);
+      if (state.awardsShowScores) {
+        const scores = awardsEl("div", "aw-winner-scores");
+        w.teams.forEach((t) => {
+          const txt = awardsScoreText(t);
+          if (txt) scores.appendChild(awardsEl("div", "aw-winner-score", txt));
+        });
+        if (scores.children.length > 0) wrap.appendChild(scores);
+      }
+      return wrap;
+    }
+
+    // 단계 → 화면 상태 매핑
+    function awardsPhaseOf(step) {
+      if (step <= 0) return { phase: "idle", grade: null };
+      if (step >= 7) return { phase: "done", grade: null };
+      return { phase: step % 2 === 1 ? "spinning" : "revealed", grade: Math.ceil(step / 2) };
+    }
+
+    // 해당 단계에서 배경 자리에 안착해 보이는 학년들
+    function awardsSeatedGrades(step) {
+      if (step <= 0) return [];
+      if (step >= 7) return [1, 2, 3];
+      const grade = Math.ceil(step / 2);
+      const out = [];
+      for (let g = 1; g < grade; g++) out.push(g);
+      return out;
+    }
+
+    function awardsPoolForGrade(grade) {
+      const teams = state.awardsTeams || [];
+      return teams
+        .filter((t) => t && Number(t.grade) === Number(grade) && t.team_name)
+        .sort((a, b) => Number(a.perform_order) - Number(b.perform_order))
+        .map((t) => ({ name: t.team_name, title: t.title || "" }));
+    }
+
+    function ensureAwardsSnapshot() {
+      const teams = (state.admin && Array.isArray(state.admin.teams)) ? state.admin.teams : [];
+      state.awardsTeams = teams.map((t) => Object.assign({}, t));
+    }
+
+    let awardsSpinTimer = null;
+    let awardsSpinPool = [];
+    let awardsSpinIdx = -1;
+    let awardsLastRenderedStep = -1;
+
+    function stopAwardsSpin() {
+      if (awardsSpinTimer !== null) {
+        clearInterval(awardsSpinTimer);
+        awardsSpinTimer = null;
+      }
+      awardsSpinPool = [];
+      awardsSpinIdx = -1;
+    }
+
+    function startAwardsSpin(grade) {
+      stopAwardsSpin();
+      const info = awardsPhaseOf(state.awardsStep);
+      if (info.phase !== "spinning" || Number(info.grade) !== Number(grade)) return;
+      const w = computeAwardsWinners(state.awardsTeams || [], state.awardsAward, grade);
+      if (!w || w.empty) return; // 채점 결과가 없으면 무한 회전 대신 안내만 표시
+      const pool = awardsPoolForGrade(grade);
+      if (pool.length === 0) return;
+      awardsSpinPool = pool;
+      awardsSpinIdx = -1;
+      const tick = () => {
+        if (!state.awardsOpen || awardsSpinPool !== pool || pool.length === 0) return;
+        let next = awardsSpinIdx;
+        if (pool.length > 1) {
+          let guard = 0;
+          while (next === awardsSpinIdx && guard < 12) {
+            next = Math.floor(Math.random() * pool.length);
+            guard++;
+          }
+          if (next === awardsSpinIdx) next = (awardsSpinIdx + 1) % pool.length;
+        } else {
+          next = 0;
+        }
+        awardsSpinIdx = next;
+        const entry = pool[next];
+        const nameEl = $("awSpinName");
+        if (nameEl) nameEl.textContent = entry.name;
+        const titleEl = $("awSpinTitle");
+        if (titleEl) titleEl.textContent = entry.title || "";
+      };
+      tick();
+      awardsSpinTimer = setInterval(tick, 75);
+    }
+
+    function spawnAwardsConfetti() {
+      const box = $("awConfetti");
+      if (!box) return;
+      box.replaceChildren();
+      if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const colors = ["#fbbf24", "#f59e0b", "#fde68a", "#e2e8f0", "#93c5fd", "#f472b6", "#34d399", "#a78bfa"];
+      for (let i = 0; i < 48; i++) {
+        const p = document.createElement("span");
+        p.className = "aw-confetti-piece";
+        p.style.left = (Math.random() * 100).toFixed(1) + "%";
+        p.style.background = colors[i % colors.length];
+        p.style.animationDelay = (Math.random() * 0.5).toFixed(2) + "s";
+        p.style.animationDuration = (1.7 + Math.random() * 1.5).toFixed(2) + "s";
+        p.style.width = (5 + Math.round(Math.random() * 6)) + "px";
+        p.style.height = (9 + Math.round(Math.random() * 8)) + "px";
+        box.appendChild(p);
+      }
+    }
+
+    function updateAwardsFullBtn() {
+      const btn = $("awFullBtn");
+      if (!btn) return;
+      btn.textContent = document.fullscreenElement ? "전체화면 해제" : "전체화면";
+    }
+
+    function renderAwards() {
+      if (!state.awardsOpen) return;
+      const overlay = $("awardsOverlay");
+      if (!overlay) return;
+      const meta = awardsMeta(state.awardsAward);
+      const info = awardsPhaseOf(state.awardsStep);
+      const phase = info.phase;
+      const grade = info.grade;
+      const currentW = grade ? computeAwardsWinners(state.awardsTeams || [], state.awardsAward, grade) : null;
+      const stepChanged = awardsLastRenderedStep !== state.awardsStep;
+      awardsLastRenderedStep = state.awardsStep;
+
+      overlay.dataset.award = state.awardsAward;
+      overlay.dataset.phase = phase;
+      overlay.dataset.grade = grade ? String(grade) : "";
+      overlay.dataset.step = String(state.awardsStep);
+
+      $("awTitle").textContent = meta.label;
+      const cfgTitle = (state.public.config && state.public.config.festival_title) || "산마루축제 장기자랑";
+      $("awSub").textContent = phase === "done" ? `🎉 ${cfgTitle} · ${meta.label} 수상 학급` : cfgTitle;
+
+      $("awAwardRunner").classList.toggle("active", state.awardsAward === "runner");
+      $("awAwardGrand").classList.toggle("active", state.awardsAward === "grand");
+      $("awAwardRunner").setAttribute("aria-pressed", state.awardsAward === "runner" ? "true" : "false");
+      $("awAwardGrand").setAttribute("aria-pressed", state.awardsAward === "grand" ? "true" : "false");
+      const scoreBtn = $("awScoreToggle");
+      scoreBtn.classList.toggle("active", state.awardsShowScores);
+      scoreBtn.setAttribute("aria-pressed", state.awardsShowScores ? "true" : "false");
+      scoreBtn.textContent = state.awardsShowScores ? "점수 표시 ✓" : "점수 표시";
+      $("awPrevBtn").disabled = state.awardsStep <= 0;
+      updateAwardsFullBtn();
+
+      // 뒤쪽 3칸 배경(왼쪽 1학년 · 가운데 2학년 · 오른쪽 3학년)
+      const seated = awardsSeatedGrades(state.awardsStep);
+      const justSeated = stepChanged ? (state.awardsStep === 3 ? 1 : state.awardsStep === 5 ? 2 : state.awardsStep === 7 ? 3 : null) : null;
+      const slots = $("awSlots");
+      slots.className = "aw-slots" + (phase === "done" ? " final" : "");
+      slots.replaceChildren();
+      [1, 2, 3].forEach((g) => {
+        const isSeated = seated.indexOf(g) >= 0;
+        const w = isSeated ? computeAwardsWinners(state.awardsTeams || [], state.awardsAward, g) : null;
+        const cls = "aw-slot" + (isSeated ? " seated" : "") + (grade === g ? " active" : "") + (justSeated === g ? " just-seated" : "");
+        const slot = awardsEl("div", cls);
+        slot.dataset.grade = String(g);
+        slot.appendChild(awardsEl("div", "aw-slot-grade", `${g}학년`));
+        if (isSeated) {
+          if (w && !w.empty) {
+            slot.appendChild(buildAwardsWinnerBlock(w));
+          } else {
+            slot.appendChild(awardsEl("div", "aw-slot-empty", (w && w.emptyText) || "채점 결과 없음"));
+          }
+        }
+        slots.appendChild(slot);
+      });
+
+      // 가운데 포커스 무대
+      const spot = $("awSpotlight");
+      spot.className = "aw-spotlight";
+      spot.replaceChildren();
+      if (phase === "idle") {
+        spot.appendChild(awardsEl("div", "aw-idle-kicker", `${meta.label} 발표`));
+        spot.appendChild(awardsEl("div", "aw-idle-main", "화면 터치 또는 스페이스바"));
+        spot.appendChild(awardsEl("div", "aw-idle-sub", "→ 1학년 발표 시작"));
+      } else if (phase === "spinning") {
+        spot.appendChild(awardsEl("div", "aw-grade-chip", `${grade}학년`));
+        if (!currentW || currentW.empty) {
+          spot.appendChild(awardsEl("div", "aw-empty-big", "채점 결과 없음"));
+          spot.appendChild(awardsEl("div", "aw-spin-title", "다음 터치로 넘어갑니다"));
+        } else {
+          const pool = awardsPoolForGrade(grade);
+          const first = pool[0] || { name: (currentW.teams[0] && currentW.teams[0].team_name) || "", title: "" };
+          spot.appendChild(awardsEl("div", "aw-kicker", "두구두구…"));
+          const nameEl = awardsEl("div", "aw-spin-name", first.name);
+          nameEl.id = "awSpinName";
+          const titleEl = awardsEl("div", "aw-spin-title", first.title || "");
+          titleEl.id = "awSpinTitle";
+          spot.appendChild(nameEl);
+          spot.appendChild(titleEl);
+          spot.appendChild(awardsEl("div", "aw-spin-caption", `${grade}학년 ${meta.label} 수상 학급은?`));
+        }
+      } else if (phase === "revealed") {
+        spot.appendChild(awardsEl("div", "aw-grade-chip", `${grade}학년 ${meta.label}`));
+        if (!currentW || currentW.empty) {
+          spot.appendChild(awardsEl("div", "aw-empty-big", "채점 결과 없음"));
+          spot.appendChild(awardsEl("div", "aw-spin-title", "이 학년은 수상 학급이 없습니다"));
+        } else {
+          const block = buildAwardsWinnerBlock(currentW);
+          block.classList.add("aw-reveal");
+          if (stepChanged) block.classList.add("aw-pop");
+          spot.appendChild(block);
+        }
+      }
+
+      // 축하 컨페티(순수 DOM/CSS) — 공개 전환 순간에만 터뜨린다.
+      const confetti = $("awConfetti");
+      if (confetti) {
+        if (phase === "revealed" && stepChanged && currentW && !currentW.empty) spawnAwardsConfetti();
+        else if (phase !== "revealed") confetti.replaceChildren();
+      }
+
+      let hint = "";
+      if (phase === "idle") hint = "화면을 터치하거나 스페이스바를 누르면 1학년 발표가 시작됩니다";
+      else if (phase === "spinning") hint = "터치 또는 스페이스바 → 수상 학급 공개";
+      else if (phase === "revealed") hint = `${grade}학년 발표 완료 · 터치 또는 스페이스바 → ${grade < 3 ? (grade + 1) + "학년으로" : "전체 수상자 정리"}`;
+      else if (phase === "done") hint = "🎉 발표 완료! 상단에서 우수상 ↔ 최우수상 전환 · ← 이전으로 되돌리기";
+      $("awHint").textContent = hint;
+    }
+
+    function setAwardsStep(step) {
+      const next = Math.max(0, Math.min(7, Number(step) || 0));
+      state.awardsStep = next;
+      const info = awardsPhaseOf(next);
+      if (info.phase === "spinning") {
+        renderAwards();
+        startAwardsSpin(info.grade);
+      } else {
+        stopAwardsSpin();
+        renderAwards();
+      }
+    }
+
+    function advanceAwards() {
+      if (!state.awardsOpen) return;
+      if (state.awardsStep >= 7) return;
+      setAwardsStep(state.awardsStep + 1);
+    }
+
+    function retreatAwards() {
+      if (!state.awardsOpen || state.awardsStep <= 0) return;
+      setAwardsStep(state.awardsStep - 1);
+    }
+
+    function selectAwardsAward(award) {
+      if (award !== "runner" && award !== "grand") return;
+      stopAwardsSpin();
+      state.awardsAward = award;
+      state.awardsStep = 0;
+      awardsLastRenderedStep = -1;
+      ensureAwardsSnapshot();
+      renderAwards();
+    }
+
+    function resetAwardsProgress() {
+      stopAwardsSpin();
+      state.awardsStep = 0;
+      awardsLastRenderedStep = -1;
+      ensureAwardsSnapshot();
+      renderAwards();
+    }
+
+    function toggleAwardsScores() {
+      state.awardsShowScores = !state.awardsShowScores;
+      renderAwards();
+    }
+
+    function toggleAwardsFullscreen() {
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      } else if (document.documentElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {
+          showToast("이 브라우저에서는 전체화면을 사용할 수 없습니다.");
+        });
+      } else {
+        showToast("이 브라우저에서는 전체화면을 사용할 수 없습니다.");
+      }
+      setTimeout(updateAwardsFullBtn, 80);
+    }
+
+    function openAwardsCeremony() {
+      // 결과발표 화면은 관리자 잠금 해제 중에만 열 수 있다(채점 마감 공개 여부와 무관하게 관리자 전용).
+      if (!state.adminUnlocked || !state.admin) {
+        showToast("관리자 비밀번호를 입력해야 결과발표 화면을 열 수 있습니다.");
+        return;
+      }
+      if (state.scoreboardOpen) closeScoreboard();
+      state.awardsOpen = true;
+      ensureAwardsSnapshot();
+      const overlay = $("awardsOverlay");
+      overlay.classList.add("open");
+      overlay.setAttribute("aria-hidden", "false");
+      const info = awardsPhaseOf(state.awardsStep);
+      renderAwards();
+      if (info.phase === "spinning") startAwardsSpin(info.grade);
+      else stopAwardsSpin();
+      if (document.documentElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      updateAwardsFullBtn();
+      refreshState(true);
+    }
+
+    function closeAwardsCeremony() {
+      if (!state.awardsOpen) return;
+      state.awardsOpen = false;
+      stopAwardsSpin();
+      awardsLastRenderedStep = -1;
+      const overlay = $("awardsOverlay");
+      if (overlay) {
+        overlay.classList.remove("open");
+        overlay.setAttribute("aria-hidden", "true");
+      }
+      const slots = $("awSlots");
+      if (slots) slots.replaceChildren();
+      const spot = $("awSpotlight");
+      if (spot) spot.replaceChildren();
+      const conf = $("awConfetti");
+      if (conf) conf.replaceChildren();
+      const hint = $("awHint");
+      if (hint) hint.textContent = "";
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
     function openScoreboard() {
       // 전체화면 스코어보드는 관리자 잠금 해제 중이거나 채점 마감(최종 순위 공개) 상태에서만 열 수 있다.
       if (!isScoringClosed() && (!state.adminUnlocked || !state.admin)) {
@@ -3010,6 +3984,7 @@
         showToast("관리자 비밀번호를 입력해야 전체화면 스코어보드를 열 수 있습니다.");
         return;
       }
+      if (state.awardsOpen) closeAwardsCeremony();
       state.scoreboardOpen = true;
       renderScoreboard();
       $("scoreboardOverlay").classList.add("open");
@@ -3286,7 +4261,62 @@
       }
     }, 5000);
 
+    // 결과발표(시상식) 컨트롤 — 모든 클릭은 스테이지 진행(터치)과 겹치지 않게 stopPropagation 한다.
+    (function bindAwardsControls() {
+      const bind = (id, fn) => {
+        const el = $(id);
+        if (!el) return;
+        el.addEventListener("click", (e) => {
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+          fn(e);
+        });
+      };
+      bind("awAwardRunner", () => selectAwardsAward("runner"));
+      bind("awAwardGrand", () => selectAwardsAward("grand"));
+      bind("awScoreToggle", () => toggleAwardsScores());
+      bind("awPrevBtn", () => retreatAwards());
+      bind("awResetBtn", () => resetAwardsProgress());
+      bind("awFullBtn", () => toggleAwardsFullscreen());
+      bind("awCloseBtn", () => closeAwardsCeremony());
+      const topbar = $("awControls");
+      if (topbar) topbar.addEventListener("click", (e) => {
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+      });
+      const overlay = $("awardsOverlay");
+      if (overlay) overlay.addEventListener("click", (e) => {
+        const t = e && e.target;
+        if (t && typeof t.closest === "function" && t.closest(".aw-topbar")) return;
+        advanceAwards();
+      });
+      document.addEventListener("fullscreenchange", updateAwardsFullBtn);
+    })();
+
     document.addEventListener("keydown", (e) => {
+      if (state.awardsOpen) {
+        const key = e.key;
+        const isSpace = e.code === "Space" || key === " " || key === "Spacebar";
+        if (isSpace) {
+          e.preventDefault();
+          if (!e.repeat) advanceAwards();
+          return;
+        }
+        if (key === "Escape") {
+          e.preventDefault();
+          closeAwardsCeremony();
+          return;
+        }
+        if (key === "ArrowLeft") {
+          e.preventDefault();
+          retreatAwards();
+          return;
+        }
+        if (key === "ArrowRight") {
+          e.preventDefault();
+          advanceAwards();
+          return;
+        }
+        return;
+      }
       if (e.key === "Escape" && state.scoreboardOpen) closeScoreboard();
     });
 
