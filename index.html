@@ -885,6 +885,7 @@
     }
 
     /* ===== 결과발표(시상식) 오버레이 ===== */
+    body.awards-open { overflow: hidden; }
     .awards-overlay {
       --aw-accent: #cbd5e1;
       --aw-accent-2: #7dd3fc;
@@ -1280,6 +1281,26 @@
       letter-spacing: 0.01em;
     }
     .awards-overlay[data-phase="done"] .aw-hint { color: var(--aw-accent-2); }
+
+    /* 3학년 회전 중에는 가운데 2학년 안착 카드를 가리지 않도록 무대를 아래쪽으로 내린다 */
+    @media (min-width: 721px) {
+      .awards-overlay[data-overlap="center"] .aw-spotlight {
+        top: 64%;
+        min-height: min(38vh, 340px);
+        width: min(36vw, 580px);
+      }
+      .awards-overlay[data-overlap="center"] .aw-slot.seated[data-grade="2"] {
+        justify-content: flex-start;
+        padding-top: clamp(12px, 2.2vh, 28px);
+        gap: 6px;
+      }
+      .awards-overlay[data-overlap="center"] .aw-slot.seated[data-grade="2"] .aw-winner-name {
+        font-size: clamp(22px, 2.8vw, 44px);
+      }
+      .awards-overlay[data-overlap="center"] .aw-slot.seated[data-grade="2"] .aw-winner-title {
+        font-size: clamp(12px, 1.1vw, 17px);
+      }
+    }
 
     .aw-pop { animation: aw-pop 0.58s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
     .aw-slot.just-seated[data-grade="1"] { animation: aw-seat-in-left 0.7s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
@@ -3796,6 +3817,7 @@
 
       // 뒤쪽 3칸 배경(왼쪽 1학년 · 가운데 2학년 · 오른쪽 3학년)
       const seated = awardsSeatedGrades(state.awardsStep);
+      overlay.dataset.overlap = (phase === "spinning" && seated.indexOf(2) >= 0) ? "center" : "";
       const justSeated = stepChanged ? (state.awardsStep === 3 ? 1 : state.awardsStep === 5 ? 2 : state.awardsStep === 7 ? 3 : null) : null;
       const slots = $("awSlots");
       slots.className = "aw-slots" + (phase === "done" ? " final" : "");
@@ -3942,6 +3964,7 @@
       const overlay = $("awardsOverlay");
       overlay.classList.add("open");
       overlay.setAttribute("aria-hidden", "false");
+      if (document.body && document.body.classList) document.body.classList.add("awards-open");
       const info = awardsPhaseOf(state.awardsStep);
       renderAwards();
       if (info.phase === "spinning") startAwardsSpin(info.grade);
@@ -3963,6 +3986,7 @@
         overlay.classList.remove("open");
         overlay.setAttribute("aria-hidden", "true");
       }
+      if (document.body && document.body.classList) document.body.classList.remove("awards-open");
       const slots = $("awSlots");
       if (slots) slots.replaceChildren();
       const spot = $("awSpotlight");
