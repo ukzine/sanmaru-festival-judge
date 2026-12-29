@@ -885,7 +885,7 @@
     }
 
     /* ===== 결과발표(시상식) 오버레이 ===== */
-    body.awards-open { overflow: hidden; }
+    html.awards-open, body.awards-open { overflow: hidden; }
     .awards-overlay {
       --aw-accent: #cbd5e1;
       --aw-accent-2: #7dd3fc;
@@ -1367,7 +1367,7 @@
         gap: 6px;
         padding: 0;
       }
-      .aw-slots.final { flex: 1 1 auto; height: auto; }
+      .aw-slots.final { flex: 0 0 auto; height: clamp(220px, 46vh, 400px); margin: auto 0; }
       .aw-slot { height: 100%; padding: 8px 5px; border-radius: 14px; gap: 3px; }
       .aw-slot:not(.seated) .aw-slot-grade { font-size: 15px; }
       .aw-slot-grade { font-size: 11px; padding: 1px 7px; }
@@ -3964,6 +3964,7 @@
       const overlay = $("awardsOverlay");
       overlay.classList.add("open");
       overlay.setAttribute("aria-hidden", "false");
+      if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add("awards-open");
       if (document.body && document.body.classList) document.body.classList.add("awards-open");
       const info = awardsPhaseOf(state.awardsStep);
       renderAwards();
@@ -3986,6 +3987,7 @@
         overlay.classList.remove("open");
         overlay.setAttribute("aria-hidden", "true");
       }
+      if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove("awards-open");
       if (document.body && document.body.classList) document.body.classList.remove("awards-open");
       const slots = $("awSlots");
       if (slots) slots.replaceChildren();
