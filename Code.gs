@@ -70,6 +70,8 @@ function handleRequest_(e, method) {
         return json_(adminState_(ss, pin, uid));
       case "set_scoring_closed":
         return json_(setScoringClosed_(ss, pin, body, uid));
+      case "set_grade_closed":
+        return json_(setGradeClosed_(ss, pin, body, uid));
       case "judge/join":
         return json_(judgeJoin_(ss, uid, body));
       case "judge/leave":
@@ -223,6 +225,40 @@ function seedTeams_(ss) {
 
 /* ================================ 읽기 ================================ */
 
+// closed_grades 값(JSON 배열 "[1,2]" 또는 쉼표 구분 "1,2")을 양의 정수 배열(정렬·중복 제거)로 파싱한다.
+// 키가 없거나 비어 있으면 [] — 모든 학년 채점 가능(기존 시트 마이그레이션 불필요).
+function parseClosedGrades_(value) {
+  if (value === undefined || value === null) return [];
+  var items = [];
+  if (Array.isArray(value)) {
+    items = value;
+  } else {
+    var s = String(value).trim();
+    if (!s) return [];
+    if (s.charAt(0) === "[") {
+      try {
+        var parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) items = parsed;
+      } catch (e) {
+        items = [];
+      }
+    } else {
+      items = s.split(",");
+    }
+  }
+  var seen = {};
+  for (var i = 0; i < items.length; i++) {
+    var g = strictInt_(items[i]);
+    if (g !== null && g > 0) seen[g] = true;
+  }
+  var out = [];
+  for (var k in seen) {
+    if (seen.hasOwnProperty(k)) out.push(Number(k));
+  }
+  out.sort(function (a, b) { return a - b; });
+  return out;
+}
+
 function readConfig_(ss) {
   var rows = readTable_(ss, "config");
   var map = {};
@@ -240,8 +276,27 @@ function readConfig_(ss) {
     score_mode: mode,
     admin_pin: pin,
     // 키가 없으면 기본값 false(채점 진행 중) — 기존 시트 마이그레이션 불필요.
-    scoring_closed: closedRaw === "1" || closedRaw === "true"
+    scoring_closed: closedRaw === "1" || closedRaw === "true",
+    // 학년별 채점 마감 목록 (정렬·중복 제거된 양의 정수 배열). 키가 없으면 [] — 모든 학년 채점 가능.
+    closed_grades: parseClosedGrades_(map["closed_grades"])
   };
+}
+
+// 해당 학년이 마감 상태인가 (전체 마감이면 모든 학년 마감으로 취급).
+function isGradeClosed_(cfg, grade) {
+  if (!cfg) return false;
+  if (cfg.scoring_closed) return true;
+  var g = strictInt_(grade);
+  if (g === null || g <= 0) return false;
+  var list = cfg.closed_grades || [];
+  return list.indexOf(g) >= 0;
+}
+
+// 학년별 마감된 학년이 하나라도 있는가 (전체 마감 포함).
+function hasClosedGrades_(cfg) {
+  if (!cfg) return false;
+  if (cfg.scoring_closed) return true;
+  return (cfg.closed_grades || []).length > 0;
 }
 
 function setConfig_(ss, key, value) {
@@ -442,7 +497,8 @@ function buildPublicState_(ss) {
       festival_title: cfg.festival_title,
       judge_count: cfg.judge_count,
       score_mode: cfg.score_mode,
-      scoring_closed: false
+      scoring_closed: false,
+      closed_grades: cfg.closed_grades
     },
     max_total: maxTotal,
     criteria: criteria,
@@ -632,7 +688,8 @@ function buildAdminState_(ss) {
       festival_title: cfg.festival_title,
       judge_count: cfg.judge_count,
       score_mode: cfg.score_mode,
-      scoring_closed: cfg.scoring_closed
+      scoring_closed: cfg.scoring_closed,
+      closed_grades: cfg.closed_grades
     },
     max_total: maxTotal,
     criteria: criteria,
@@ -678,6 +735,9 @@ function buildMeState_(ss, uid) {
 
 var JUDGE_LEAVE_BLOCKED_MESSAGE = "채점 마감 전에는 직접 퇴장할 수 없습니다. 자리 변경은 관리자에게 요청해 주세요.";
 var JUDGE_JOIN_CLOSED_MESSAGE = "채점이 마감되어 새로 입장할 수 없습니다. 관리자에게 문의해 주세요.";
+var GRADE_CLOSED_SCORE_MESSAGE = "해당 학년의 채점이 마감되어 점수를 저장하거나 수정할 수 없습니다.";
+var GRADE_CLOSED_TEAM_MESSAGE = "해당 학년의 채점이 마감되어 참가팀 정보를 수정하거나 삭제할 수 없습니다. 마감을 해제한 뒤 다시 시도해 주세요.";
+var GRADE_CLOSED_ADMIN_MESSAGE = "채점이 마감된 학년이 있어 이 작업을 할 수 없습니다. 해당 학년의 마감을 해제한 뒤 다시 시도해 주세요.";
 
 function judgeJoin_(ss, uid, body) {
   var judgeName = String(body.judge_name || "").trim();
@@ -816,8 +876,13 @@ function submitScore_(ss, uid, body) {
     }
 
     var teams = readTeams_(ss);
-    var teamFound = teams.some(function (t) { return t.id === teamId; });
-    if (!teamFound) return { ok: false, error: "참가팀을 찾을 수 없습니다." };
+    var targetTeam = null;
+    for (var ti = 0; ti < teams.length; ti++) {
+      if (teams[ti].id === teamId) { targetTeam = teams[ti]; break; }
+    }
+    if (!targetTeam) return { ok: false, error: "참가팀을 찾을 수 없습니다." };
+    // 학년별 마감: 마감된 학년의 팀은 점수를 저장·수정할 수 없다.
+    if (isGradeClosed_(cfg, targetTeam.grade)) return gradeClosedError_();
 
     var criteria = readCriteria_(ss);
     var critMax = {};
@@ -883,6 +948,49 @@ function scoringClosedError_() {
   return { ok: false, error: "채점이 마감되어 점수를 수정할 수 없습니다." };
 }
 
+function gradeClosedError_(message) {
+  return { ok: false, error: message || GRADE_CLOSED_SCORE_MESSAGE };
+}
+
+// 학년별 채점 마감/해제 (관리자 전용).
+// 실제 teams 에 존재하는 양의 정수 학년만 허용하며, config 시트의 closed_grades 키만 갱신한다.
+function setGradeClosed_(ss, pin, body, uid) {
+  if (!isAdmin_(ss, pin)) return denyAdmin_();
+
+  var rawVal = typeof body.closed === "string" ? body.closed.trim().toLowerCase() : body.closed;
+  var closed = null;
+  if (rawVal === true || rawVal === 1 || rawVal === "1" || rawVal === "true") closed = true;
+  else if (rawVal === false || rawVal === 0 || rawVal === "0" || rawVal === "false") closed = false;
+  if (closed === null) return { ok: false, error: "마감 상태 값이 올바르지 않습니다." };
+
+  var grade = strictInt_(body.grade);
+  if (grade === null || grade <= 0) return { ok: false, error: "올바른 학년이 아닙니다." };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: BUSY_MESSAGE };
+  try {
+    var teams = readTeams_(ss);
+    var exists = false;
+    for (var i = 0; i < teams.length; i++) {
+      if (teams[i].grade === grade) { exists = true; break; }
+    }
+    if (!exists) return { ok: false, error: "해당 학년에는 등록된 참가팀이 없습니다." };
+
+    var current = readConfig_(ss).closed_grades;
+    var next = [];
+    for (var j = 0; j < current.length; j++) {
+      if (current[j] !== grade) next.push(current[j]);
+    }
+    if (closed) next.push(grade);
+    next.sort(function (a, b) { return a - b; });
+
+    setConfig_(ss, "closed_grades", JSON.stringify(next));
+    return withAdminMe_(ss, uid);
+  } finally {
+    try { lock.releaseLock(); } catch (err) {}
+  }
+}
+
 // 관리자 전용 전체 상태 조회(POST 본문의 admin_pin 으로만 인증).
 // 비밀번호가 틀리거나 비어 있으면 어떤 집계·순위 데이터도 돌려주지 않는다.
 function adminState_(ss, pin, uid) {
@@ -945,7 +1053,10 @@ function adminSettings_(ss, pin, body, uid) {
 function adminCriteria_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
   // 마감 상태에서는 항목 삭제로 점수가 지워지는 변경을 막는다(수정하려면 마감 해제).
-  if (readConfig_(ss).scoring_closed) return scoringClosedError_();
+  var critCfg = readConfig_(ss);
+  if (critCfg.scoring_closed) return scoringClosedError_();
+  // 학년별 마감된 학년이 있으면 항목 변경(삭제 동반)으로 그 학년 점수가 지워질 수 있어 막는다.
+  if (hasClosedGrades_(critCfg)) return gradeClosedError_(GRADE_CLOSED_ADMIN_MESSAGE);
 
   var items = body.criteria;
   if (!items || typeof items.length !== "number" || items.length === 0) {
@@ -1032,15 +1143,29 @@ function adminSaveTeam_(ss, pin, body, uid) {
     var teams = readTeams_(ss);
     var teamId = strictInt_(body.id);
     var found = false;
+    var existingTarget = null;
     if (teamId !== null) {
       for (var i = 0; i < teams.length; i++) {
         if (teams[i].id === teamId) {
-          teams[i].grade = grade;
-          teams[i].team_name = teamName;
-          teams[i].genre = genre;
-          teams[i].title = title;
-          teams[i].participants = participants;
-          teams[i].perform_order = performOrder;
+          existingTarget = teams[i];
+          break;
+        }
+      }
+    }
+    // 마감된 학년의 팀은 수정·학년 이동할 수 없고, 마감된 학년으로 새 팀도 넣을 수 없다.
+    var saveCfg = readConfig_(ss);
+    if (existingTarget && isGradeClosed_(saveCfg, existingTarget.grade)) return gradeClosedError_(GRADE_CLOSED_TEAM_MESSAGE);
+    if (isGradeClosed_(saveCfg, grade)) return gradeClosedError_(GRADE_CLOSED_TEAM_MESSAGE);
+
+    if (existingTarget) {
+      for (var i2 = 0; i2 < teams.length; i2++) {
+        if (teams[i2].id === teamId) {
+          teams[i2].grade = grade;
+          teams[i2].team_name = teamName;
+          teams[i2].genre = genre;
+          teams[i2].title = title;
+          teams[i2].participants = participants;
+          teams[i2].perform_order = performOrder;
           found = true;
           break;
         }
@@ -1072,10 +1197,19 @@ function adminSaveTeam_(ss, pin, body, uid) {
 
 function adminDeleteTeam_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
-  if (readConfig_(ss).scoring_closed) return scoringClosedError_();
+  var delCfg = readConfig_(ss);
+  if (delCfg.scoring_closed) return scoringClosedError_();
 
   var teamId = strictInt_(body.id);
   if (teamId === null) return { ok: false, error: "삭제할 팀을 찾을 수 없습니다." };
+
+  // 마감된 학년의 팀은 실수로 삭제(점수까지 연쇄 삭제)하지 않도록 막는다.
+  var delTeams = readTeams_(ss);
+  for (var di = 0; di < delTeams.length; di++) {
+    if (delTeams[di].id === teamId && isGradeClosed_(delCfg, delTeams[di].grade)) {
+      return gradeClosedError_(GRADE_CLOSED_TEAM_MESSAGE);
+    }
+  }
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return { ok: false, error: BUSY_MESSAGE };
@@ -1122,6 +1256,8 @@ function adminReorderTeam_(ss, pin, body, uid) {
       }
     }
     if (idx < 0) return { ok: false, error: "팀을 찾을 수 없습니다." };
+    // 마감된 학년의 출연순서는 바꿀 수 없다.
+    if (isGradeClosed_(readConfig_(ss), target.grade)) return gradeClosedError_(GRADE_CLOSED_TEAM_MESSAGE);
 
     var swapIdx = direction === "up" ? idx - 1 : idx + 1;
     if (swapIdx >= 0 && swapIdx < gradeTeams.length) {
@@ -1143,7 +1279,10 @@ function adminReorderTeam_(ss, pin, body, uid) {
 
 function adminResetJudge_(ss, pin, body, uid) {
   if (!isAdmin_(ss, pin)) return denyAdmin_();
-  if (readConfig_(ss).scoring_closed) return scoringClosedError_();
+  var resetCfg = readConfig_(ss);
+  if (resetCfg.scoring_closed) return scoringClosedError_();
+  // 학년별 마감된 학년의 점수까지 지워지지 않도록 막는다.
+  if (hasClosedGrades_(resetCfg)) return gradeClosedError_(GRADE_CLOSED_ADMIN_MESSAGE);
 
   var slotRaw = body.slot_no;
   var isAll = String(slotRaw).toLowerCase() === "all";

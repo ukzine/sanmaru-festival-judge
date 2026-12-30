@@ -884,6 +884,50 @@
       line-height: 1.5;
     }
 
+    /* ===== 학년별 채점 마감 ===== */
+    .team-card.grade-closed {
+      opacity: 0.86;
+      border-style: dashed;
+    }
+    .status-badge.closed {
+      background: rgba(234, 179, 8, 0.16);
+      color: #92400e;
+      border: 1px solid rgba(234, 179, 8, 0.45);
+      font-weight: 800;
+    }
+    .gc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .gc-row:last-child { border-bottom: none; }
+    .gc-grade {
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .gc-status {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .gc-status.open {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid var(--green);
+    }
+    .gc-status.closed {
+      background: rgba(234, 179, 8, 0.16);
+      color: #92400e;
+      border: 1px solid rgba(234, 179, 8, 0.45);
+    }
+    .gc-btn { min-width: 124px; }
+
     /* ===== 결과발표(시상식) 오버레이 ===== */
     html.awards-open, body.awards-open { overflow: hidden; }
     .awards-overlay {
@@ -1719,6 +1763,61 @@
       return !!(cfg && cfg.scoring_closed === true);
     }
 
+    // 팀이 실제로 있는 학년 목록(오름차순, 하드코딩 없이 서버 팀 데이터에서 뽑는다).
+    function teamGrades() {
+      const seen = {};
+      (state.public.teams || []).forEach((t) => {
+        const g = Number(t.grade);
+        if (g > 0) seen[g] = true;
+      });
+      return Object.keys(seen).map(Number).sort((a, b) => a - b);
+    }
+
+    // 학년별 마감 목록: 서버 config.closed_grades(양의 정수 배열).
+    // 전체 마감(scoring_closed=true)이면 모든 학년이 마감된 것으로 취급한다.
+    function closedGrades() {
+      const cfg = state.public && state.public.config;
+      if (!cfg) return [];
+      const list = Array.isArray(cfg.closed_grades)
+        ? cfg.closed_grades.map(Number).filter((g) => g > 0)
+        : [];
+      if (cfg.scoring_closed === true) {
+        const merged = {};
+        teamGrades().forEach((g) => { merged[g] = true; });
+        list.forEach((g) => { merged[g] = true; });
+        return Object.keys(merged).map(Number).sort((a, b) => a - b);
+      }
+      const seen = {};
+      const out = [];
+      list.forEach((g) => { if (!seen[g]) { seen[g] = true; out.push(g); } });
+      return out.sort((a, b) => a - b);
+    }
+
+    function isGradeClosed(grade) {
+      const g = Number(grade);
+      if (!(g > 0)) return false;
+      if (isScoringClosed()) return true;
+      return closedGrades().indexOf(g) >= 0;
+    }
+
+    function gradeLabelList(grades) {
+      return (grades || []).map((g) => `${g}학년`).join(", ");
+    }
+
+    // 현재 채점 모달에 열린 팀이 마감된 학년인지 (전체 마감 포함).
+    function modalTeamClosed() {
+      if (isScoringClosed()) return true;
+      const team = (state.public.teams || []).find((t) => t.id === state.modalTeamId);
+      return !!(team && isGradeClosed(team.grade));
+    }
+
+    function modalClosedNoticeText() {
+      if (isScoringClosed()) return "🔒 채점이 마감되어 점수를 수정할 수 없습니다.";
+      const team = (state.public.teams || []).find((t) => t.id === state.modalTeamId);
+      const g = team ? Number(team.grade) : 0;
+      return `🔒 ${g}학년 채점이 마감되어 점수를 수정할 수 없습니다.`;
+    }
+
     // 순위표·스코어보드에 그릴 팀 데이터: 관리자 해제 중이면 전체 상태, 마감 공개 중이면 공개 결과.
     function displayTeams() {
       if (state.adminUnlocked && state.admin) return state.admin.teams || [];
@@ -1727,15 +1826,19 @@
     }
 
     // 마감 상태에서 채점 모달의 입력·저장 버튼을 읽기 전용으로 만든다.
+    // (전체 마감 scoring_closed 또는 해당 팀의 학년별 마감 closed_grades)
     function syncScoreModalLock() {
-      const closed = isScoringClosed();
+      const closed = modalTeamClosed();
       const saveBtn = $("saveScoreBtn");
       if (saveBtn) {
         saveBtn.disabled = closed;
         saveBtn.textContent = closed ? "채점 마감됨" : "채점 점수 저장";
       }
       const notice = $("modalClosedNotice");
-      if (notice) notice.style.display = closed ? "block" : "none";
+      if (notice) {
+        notice.style.display = closed ? "block" : "none";
+        if (closed) notice.textContent = modalClosedNoticeText();
+      }
       const nodes = document.querySelectorAll("#modalCriteriaList input, #modalCriteriaList button");
       for (let i = 0; i < nodes.length; i++) nodes[i].disabled = closed;
     }
@@ -2188,11 +2291,21 @@
 
     function renderJudgeTab(container) {
       const scoringClosed = isScoringClosed();
+      const closedList = closedGrades();
       if (scoringClosed) {
         const banner = document.createElement("div");
         banner.id = "scoringClosedBanner";
         banner.className = "closed-banner";
         banner.textContent = "🔒 채점이 마감되어 점수를 수정할 수 없습니다.";
+        container.appendChild(banner);
+      } else if (closedList.length > 0) {
+        const openList = teamGrades().filter((g) => closedList.indexOf(g) < 0);
+        const banner = document.createElement("div");
+        banner.id = "gradeClosedBanner";
+        banner.className = "closed-banner";
+        banner.textContent = `🔒 ${gradeLabelList(closedList)} 채점이 마감되었습니다. ` + (openList.length > 0
+          ? `${gradeLabelList(openList)}은 계속 채점할 수 있습니다.`
+          : "모든 학년의 채점이 마감되었습니다. 순위 공개는 전체 채점 마감 후에 이뤄집니다.");
         container.appendChild(banner);
       }
 
@@ -2398,6 +2511,7 @@
       grid.className = "grid-cards two-col";
 
       teams.forEach((team) => {
+        const teamClosed = isGradeClosed(team.grade);
         const card = document.createElement("div");
         const myTeamScores = state.me.my_scores[String(team.id)];
         const hasMyScore = myTeamScores && Object.keys(myTeamScores).length > 0;
@@ -2405,7 +2519,7 @@
           ? Object.values(myTeamScores).reduce((a, b) => a + Number(b), 0)
           : null;
 
-        card.className = "team-card" + (hasMyScore ? " scored" : "");
+        card.className = "team-card" + (hasMyScore ? " scored" : "") + (teamClosed ? " grade-closed" : "");
         card.onclick = () => openScoreModal(team);
 
         const top = document.createElement("div");
@@ -2436,8 +2550,20 @@
         st.className = "status-badge " + (hasMyScore ? "done" : "todo");
         st.textContent = hasMyScore ? `내 채점 ${myTotal}점` : "미채점";
 
+        const rightBadges = document.createElement("div");
+        rightBadges.className = "inline-row";
+        rightBadges.style.gap = "6px";
+        rightBadges.style.justifyContent = "flex-end";
+        if (teamClosed) {
+          const closedBadge = document.createElement("span");
+          closedBadge.className = "status-badge closed";
+          closedBadge.textContent = "마감됨";
+          rightBadges.appendChild(closedBadge);
+        }
+        rightBadges.appendChild(st);
+
         top.appendChild(leftBadges);
-        top.appendChild(st);
+        top.appendChild(rightBadges);
         card.appendChild(top);
 
         const nameEl = document.createElement("h3");
@@ -2472,7 +2598,9 @@
           ? "내 채점 완료"
           : (hasMyScore ? `내 채점 ${myEnteredCount}/${myCriteriaList.length}항목` : "내 채점 전");
         const actionHint = document.createElement("span");
-        actionHint.textContent = hasMyScore ? "눌러서 점수 수정 ›" : "눌러서 채점하기 ›";
+        actionHint.textContent = teamClosed
+          ? (hasMyScore ? "마감됨 · 눌러서 점수 보기 ›" : "마감됨 · 채점 불가")
+          : (hasMyScore ? "눌러서 점수 수정 ›" : "눌러서 채점하기 ›");
         footer.appendChild(jProgress);
         footer.appendChild(actionHint);
         card.appendChild(footer);
@@ -2813,6 +2941,98 @@
       };
       closeCard.appendChild(closeBtn);
       container.appendChild(closeCard);
+
+      // 0-2b. 학년별 채점 마감 / 해제 (팀이 있는 학년 목록을 동적으로 구성)
+      const gradeCloseCard = document.createElement("div");
+      gradeCloseCard.className = "card";
+      gradeCloseCard.id = "gradeCloseCard";
+
+      const gradeCloseTitle = document.createElement("div");
+      gradeCloseTitle.className = "card-title";
+      gradeCloseTitle.textContent = "🎯 학년별 채점 마감";
+      gradeCloseCard.appendChild(gradeCloseTitle);
+
+      const gradeCloseNote = document.createElement("div");
+      gradeCloseNote.className = "muted-note";
+      gradeCloseNote.style.marginBottom = "10px";
+      gradeCloseNote.textContent = "학년별로 채점을 마감하면 그 학년 팀은 심사위원이 점수를 저장·수정할 수 없습니다. 마감된 학년이 있어도 순위표·집계는 전체 채점 마감 전까지 관리자 전용으로 유지됩니다.";
+      gradeCloseCard.appendChild(gradeCloseNote);
+
+      const fullClosedNow = isScoringClosed();
+      if (fullClosedNow) {
+        const fullNotice = document.createElement("div");
+        fullNotice.id = "gradeCloseFullNotice";
+        fullNotice.className = "muted-note";
+        fullNotice.style.marginBottom = "8px";
+        fullNotice.style.fontWeight = "800";
+        fullNotice.textContent = "전체 마감 중 — 학년별 마감을 바꾸려면 위의 전체 채점 마감을 먼저 해제해 주세요.";
+        gradeCloseCard.appendChild(fullNotice);
+      }
+
+      const gradeList = teamGrades();
+      if (gradeList.length === 0) {
+        const noGrade = document.createElement("div");
+        noGrade.className = "muted-note";
+        noGrade.textContent = "등록된 참가팀이 없어 학년별로 마감할 학년이 없습니다.";
+        gradeCloseCard.appendChild(noGrade);
+      } else {
+        const closedNow = closedGrades();
+        gradeList.forEach((g) => {
+          const isClosed = closedNow.indexOf(g) >= 0;
+          const row = document.createElement("div");
+          row.className = "gc-row";
+          row.id = "gradeCloseRow-" + g;
+          row.dataset.grade = String(g);
+
+          const left = document.createElement("div");
+          left.className = "inline-row";
+          left.style.gap = "8px";
+          const label = document.createElement("span");
+          label.className = "gc-grade";
+          label.textContent = `${g}학년`;
+          const badge = document.createElement("span");
+          badge.id = "gradeCloseStatus-" + g;
+          badge.className = "gc-status " + (isClosed ? "closed" : "open");
+          badge.textContent = isClosed ? "마감됨" : "채점 중";
+          left.appendChild(label);
+          left.appendChild(badge);
+
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.id = "gradeCloseBtn-" + g;
+          toggleBtn.dataset.grade = String(g);
+          toggleBtn.className = "btn btn-sm gc-btn " + (isClosed ? "btn-danger" : "btn-primary");
+          toggleBtn.textContent = isClosed ? `${g}학년 마감 해제` : `${g}학년 채점 마감`;
+          toggleBtn.disabled = fullClosedNow;
+          toggleBtn.onclick = async () => {
+            const stored = Array.isArray(state.public.config.closed_grades)
+              ? state.public.config.closed_grades.map(Number)
+              : [];
+            const nextClosed = stored.indexOf(g) < 0;
+            const confirmMsg = nextClosed
+              ? `${g}학년 채점을 마감할까요? 마감 후에는 심사위원이 ${g}학년 점수를 저장·수정할 수 없습니다. (순위 공개는 전체 채점 마감 후에 이뤄집니다)`
+              : `${g}학년 채점 마감을 해제할까요? 심사위원이 다시 ${g}학년 점수를 수정할 수 있습니다.`;
+            if (typeof window.confirm === "function" && !window.confirm(confirmMsg)) return;
+            try {
+              const data = await apiCall("api/set_grade_closed", "POST", { grade: g, closed: nextClosed });
+              applyServerState(data, { force: true });
+              showToast(nextClosed ? `${g}학년 채점을 마감했습니다.` : `${g}학년 채점 마감을 해제했습니다.`);
+            } catch (e) {
+              const msg = String((e && e.message) || "");
+              if (msg.indexOf("알 수 없는 요청") >= 0) {
+                showToast("이 서버는 학년별 채점 마감 기능을 지원하지 않습니다. Apps Script에 최신 Code.gs를 배포해 주세요.");
+              } else {
+                showToast(msg);
+              }
+            }
+          };
+
+          row.appendChild(left);
+          row.appendChild(toggleBtn);
+          gradeCloseCard.appendChild(row);
+        });
+      }
+      container.appendChild(gradeCloseCard);
 
       // 0-1. Fullscreen Scoreboard Launcher
       const sbCard = document.createElement("div");
@@ -3493,7 +3713,7 @@
     function renderModalCriteria() {
       const wrap = $("modalCriteriaList");
       wrap.replaceChildren();
-      const scoringClosed = isScoringClosed();
+      const scoringClosed = modalTeamClosed();
 
       (state.public.criteria || []).forEach((c) => {
         const val = state.draftScores[c.id] ?? 0;
@@ -3524,7 +3744,7 @@
 
         // -1/+1 버튼도 목록을 다시 그리지 않고 해당 항목의 슬라이더·점수만 갱신한다(포커스 유지).
         const applyValue = (nextVal) => {
-          if (isScoringClosed()) return;
+          if (modalTeamClosed()) return;
           const v = Math.max(0, Math.min(Number(c.max_score), Number(nextVal)));
           state.draftScores[c.id] = v;
           range.value = String(v);
@@ -4260,8 +4480,10 @@
     });
 
     $("saveScoreBtn").addEventListener("click", async () => {
-      if (isScoringClosed()) {
-        showToast("채점이 마감되어 점수를 수정할 수 없습니다.");
+      if (modalTeamClosed()) {
+        showToast(isScoringClosed()
+          ? "채점이 마감되어 점수를 수정할 수 없습니다."
+          : "해당 학년의 채점이 마감되어 점수를 저장하거나 수정할 수 없습니다.");
         return;
       }
       try {
